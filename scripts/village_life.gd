@@ -6,6 +6,7 @@ const TH := 36.0
 
 var citizens: Array[Dictionary] = []
 var elapsed := 0.0
+var update_accumulator := 0.0
 
 var homes := [
 	Vector2(1,5), Vector2(5,2), Vector2(-5,1),
@@ -24,7 +25,7 @@ var clothes := [
 ]
 
 func _ready() -> void:
-	for i in range(12):
+	for i in range(6):
 		var start: Vector2 = homes[i % homes.size()]
 		citizens.append({
 			"pos": start + Vector2(randf_range(-1,1), randf_range(-1,1)),
@@ -37,7 +38,13 @@ func _ready() -> void:
 	queue_redraw()
 
 func _process(delta: float) -> void:
+	# NPC simulation is deliberately throttled for low-end Android devices.
 	elapsed += delta
+	update_accumulator += delta
+	if update_accumulator < 0.16:
+		return
+	var step := update_accumulator
+	update_accumulator = 0.0
 	for citizen in citizens:
 		var pos: Vector2 = citizen.pos
 		var target: Vector2 = citizen.target
@@ -46,7 +53,7 @@ func _process(delta: float) -> void:
 			citizen.target = destinations[randi() % destinations.size()]
 			citizen.activity = ["JALAN","BELANJA","BEKERJA","PULANG"][randi() % 4]
 		else:
-			citizen.pos = pos + direction.normalized() * float(citizen.speed) * delta
+			citizen.pos = pos + direction.normalized() * float(citizen.speed) * step
 	queue_redraw()
 
 func _iso(p: Vector2) -> Vector2:
