@@ -17,7 +17,7 @@ func _ready() -> void:
 	open.position = Vector2(800,350)
 	open.custom_minimum_size = Vector2(145,48)
 	add_child(open)
-    open.visible = false
+	open.visible = false
 	open.pressed.connect(toggle)
 
 	panel = PanelContainer.new()
@@ -91,7 +91,7 @@ func refresh() -> void:
 			refresh()
 		)
 		list.add_child(button)
-    button.visible = false
+	button.visible = false
 
 	var collect := Button.new()
 	collect.text = "KUMPULKAN HASIL TERNAK"
