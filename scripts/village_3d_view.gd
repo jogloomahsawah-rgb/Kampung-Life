@@ -127,8 +127,8 @@ func _build_fttr_village_roads(asphalt: Material, concrete: Material, pale: Mate
 		_road_line(Vector2(-104.0,z), Vector2(x_end,z), 1.35 if j == 2 or j == 4 else 0.92, asphalt if j == 2 or j == 4 else concrete, "FTTR cross village road %d" % j)
 	_road_line(Vector2(108.0,2.0), Vector2(250.0,2.0), 0.92, concrete, "East settlement lane")
 	# Jembatan kampung melintasi sungai pada beberapa pertemuan jalan.
-	for x in [-62.0, -23.0, 14.0, 48.0, 76.0, 108.0, 154.0, 208.0]:
-		var bridge := _city_pos(x, 11.0)
+	for crossing in [Vector2(-62,23),Vector2(-23,13),Vector2(14,10),Vector2(48,12),Vector2(76,6),Vector2(108,-9),Vector2(154,-14),Vector2(208,-8)]:
+		var bridge := _city_pos(crossing.x, crossing.y)
 		_box(world_root, "Stone bridge deck", bridge + Vector3(0,0.12,0), Vector3(1.8,0.22,2.4), pale)
 		for side in [-1.0,1.0]:
 			_box(world_root, "Bridge rail", bridge + Vector3(side*0.82,0.48,0), Vector3(0.10,0.55,2.4), _mat("#80694e"))
@@ -143,10 +143,10 @@ func _build_river_and_fields(grass: Material, water: Material, bank: Material) -
 		_road_between(a + Vector3(0,0.035,0),b + Vector3(0,0.035,0),1.18,water,"Kali Sukamaju %d" % i)
 	# Danau timur menjadi embung kampung.
 	var lake_pos := _city_pos(132.0,-19.0)
-	var lake := _sphere(world_root,"Embung Sukamaju",lake_pos+Vector3(0,0.04,0),1.0,water)
-	lake.scale = Vector3(2.45,0.10,1.55)
 	var shore := _sphere(world_root,"Embung grassy shore",lake_pos,1.0,grass)
 	shore.scale = Vector3(2.8,0.07,1.85)
+	var lake := _sphere(world_root,"Embung Sukamaju",lake_pos+Vector3(0,0.055,0),1.0,water)
+	lake.scale = Vector3(2.45,0.10,1.55)
 	# Petak sawah di sisi luar permukiman.
 	for i in range(6):
 		var p := _city_pos(-92.0 + i*7.0, 42.0)
