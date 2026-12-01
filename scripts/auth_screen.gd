@@ -62,6 +62,9 @@ func _build_ui() -> void:
 	status_label = Label.new()
 	status_label.text = "Gunakan akun Firebase Authentication."
 	status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	status_label.custom_minimum_size = Vector2(0, 110)
+	status_label.add_theme_font_size_override("font_size", 12)
 	box.add_child(status_label)
 
 func _line(placeholder_text: String) -> LineEdit:
@@ -84,4 +87,6 @@ func _on_auth_success(uid: String, email: String) -> void:
 	authenticated.emit()
 
 func _on_auth_error(message: String) -> void:
-	status_label.text = "Gagal: " + message
+	status_label.text = "GAGAL REGISTRASI / LOGIN\n" + message
+	status_label.custom_minimum_size.y = 140
+	status_label.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
