@@ -24,7 +24,7 @@ jobs:
       - name: Setup Godot
         uses: solarlabyrinth/action-setup-godot@v3
         with:
-          version: 4.3-stable
+          version: 4.7.2-stable
           export-templates: true
       - name: Validate project
         run: godot --headless --editor --path . --quit
