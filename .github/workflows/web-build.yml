@@ -30,6 +30,34 @@ jobs:
         run: godot --headless --editor --path . --quit
       - name: Runtime startup smoke test
         run: godot --headless --path . --quit-after 5
+      - name: Guest game-start smoke test
+        run: |
+          cat > /tmp/game_start_smoke.gd <<'EOF'
+          extends SceneTree
+          func _initialize() -> void:
+              call_deferred("_run")
+          func _run() -> void:
+              var state_script = load("res://scripts/game_state.gd")
+              if state_script == null:
+                  push_error("GameState script failed to load")
+                  quit(1)
+                  return
+              var state = state_script.new()
+              state.name = "GameState"
+              root.add_child(state)
+              var game_script = load("res://scripts/main.gd")
+              if game_script == null:
+                  push_error("Main game script failed to load")
+                  quit(1)
+                  return
+              var game = Node2D.new()
+              game.set_script(game_script)
+              root.add_child(game)
+              await process_frame
+              await process_frame
+              quit()
+          EOF
+          godot --headless --path . --script /tmp/game_start_smoke.gd
       - name: Export Web
         run: |
           mkdir -p build/web
