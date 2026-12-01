@@ -7,6 +7,7 @@ config/features=PackedStringArray("4.3", "GL Compatibility")
 config/description="Build Your Life. Create Your Story."
 
 [display]
+window/handheld/orientation=1
 window/size/viewport_width=1280
 window/size/viewport_height=720
 window/size/window_width_override=960

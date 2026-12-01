@@ -15,6 +15,7 @@ var toast_label: Label
 var nearby := "Jalan Desa"
 var clock_tick := 0.0
 var controls_layer: CanvasLayer
+var mobile_controls: KLMobileControls
 var action_panel: VBoxContainer
 var npc_labels: Array[Dictionary] = []
 
@@ -39,6 +40,11 @@ func _ready() -> void:
 	state.load_local()
 	_build_player()
 	_build_hud()
+	mobile_controls = KLMobileControls.new()
+	mobile_controls.interact_callback = _interact
+	mobile_controls.work_callback = _work
+	mobile_controls.rest_callback = _rest
+	add_child(mobile_controls)
 	_refresh()
 
 func _build_player() -> void:
@@ -92,6 +98,8 @@ func _add_action(parent: GridContainer, label: String, callback: Callable) -> vo
 
 func _process(delta: float) -> void:
 	var direction := Vector2.ZERO
+	if mobile_controls and mobile_controls.move_vector.length() > 0.12:
+		direction = mobile_controls.move_vector
 	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT): direction.x -= 1
 	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): direction.x += 1
 	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP): direction.y -= 1
