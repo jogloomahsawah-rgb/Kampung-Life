@@ -503,8 +503,7 @@ func _refresh_nearby() -> void:
 	_refresh()
 
 func _refresh() -> void:
-	if not is_instance_valid(hud): return
-	hud.text = "%s  |  Rp%d  |  Bank Rp%d\nEnergi %d  Lapar %d  Haus %d  Sehat %d\nHari %d • %02d:%02d  |  %s" % [state.player_name,state.cash,state.bank,state.energy,state.hunger,state.thirst,state.health,state.day,state.hour,state.minute,state.job_title]
+	_refresh_hud()
 
 func _toast(message: String) -> void:
 	if is_instance_valid(toast_label): toast_label.text = message
