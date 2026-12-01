@@ -19,6 +19,7 @@ var mobile_controls: KLMobileControls
 var village_world: KLVillageWorld
 var village_life: KLVillageLife
 var day_cycle: KLDayCycle
+var needs_system: KLNeedsSystem
 var action_panel: VBoxContainer
 var npc_labels: Array[Dictionary] = []
 
@@ -40,6 +41,9 @@ func _ready() -> void:
     day_cycle.name = "DayCycle"
     day_cycle.set_time(8, 0)
     add_child(day_cycle)
+    needs_system = KLNeedsSystem.new()
+    needs_system.name = "NeedsSystem"
+    add_child(needs_system)
 	state = get_node("/root/GameState")
 	jobs = KLJobManager.new(); economy = KLEconomyManager.new()
 	business = KLBusinessManager.new(); properties = KLPropertyManager.new()
