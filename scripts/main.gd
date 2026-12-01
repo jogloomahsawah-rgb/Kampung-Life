@@ -15,6 +15,12 @@ var toast_label: Label
 var nearby := "Jalan Desa"
 var clock_tick := 0.0
 var autosave_elapsed := 0.0
+var world_3d_view: Node3D
+var world_viewport: SubViewport
+var world_view_container: SubViewportContainer
+var mission_label: Label
+var mission_detail: Label
+var action_menu: PanelContainer
 var controls_layer: CanvasLayer
 var mobile_controls: KLMobileControls
 var village_world: KLVillageWorld
@@ -54,9 +60,11 @@ var points := {
 }
 
 func _ready() -> void:
+	_setup_3d_view()
 	village_world = KLVillageWorld.new()
 	village_world.name = "VillageWorld"
 	add_child(village_world)
+	village_world.visible = false
 	village_life = KLVillageLife.new()
 	village_life.name = "VillageLife"
 	add_child(village_life)
@@ -176,6 +184,7 @@ func _build_player() -> void:
 	player.name = "Player"
 	add_child(player)
 	player.position = Vector2.ZERO
+	player.visible = false
 	var body := Polygon2D.new()
 	body.polygon = PackedVector2Array([Vector2(0,-20),Vector2(12,-6),Vector2(9,12),Vector2(-9,12),Vector2(-12,-6)])
 	body.color = Color("#315b83")
@@ -184,42 +193,255 @@ func _build_player() -> void:
 	head.polygon = PackedVector2Array([Vector2(0,-31),Vector2(8,-23),Vector2(0,-15),Vector2(-8,-23)])
 	head.color = Color("#e9b58b")
 	player.add_child(head)
-	var camera := Camera2D.new()
-	camera.position_smoothing_enabled = true
-	camera.position_smoothing_speed = 5
-	player.add_child(camera)
-	camera.make_current()
+
+func _setup_3d_view() -> void:
+	var background_layer := CanvasLayer.new()
+	background_layer.name = "3D Background"
+	background_layer.layer = -1
+	add_child(background_layer)
+
+	world_view_container = SubViewportContainer.new()
+	world_view_container.name = "World View"
+	world_view_container.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	world_view_container.stretch = true
+	world_view_container.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	background_layer.add_child(world_view_container)
+
+	world_viewport = SubViewport.new()
+	world_viewport.size = Vector2i(1280, 720)
+	world_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	world_viewport.gui_disable_input = true
+	world_view_container.add_child(world_viewport)
+
+	world_3d_view = Node3D.new()
+	world_3d_view.set_script(load("res://scripts/village_3d_view.gd"))
+	world_viewport.add_child(world_3d_view)
 
 func _build_hud() -> void:
-	controls_layer = CanvasLayer.new(); add_child(controls_layer)
-	var panel := PanelContainer.new()
-	panel.position = Vector2(12,12)
-	panel.custom_minimum_size = Vector2(330,110)
-	controls_layer.add_child(panel)
-	var v := VBoxContainer.new(); panel.add_child(v)
-	var title := Label.new(); title.text = "KAMPUNG LIFE • DESA SUKAMAJU"; v.add_child(title)
-	hud = Label.new(); v.add_child(hud)
-	toast_label = Label.new(); toast_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; v.add_child(toast_label)
+	controls_layer = CanvasLayer.new()
+	controls_layer.layer = 2
+	add_child(controls_layer)
+
+	var root := Control.new()
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	controls_layer.add_child(root)
+
+	# Top glass status bar.
+	var top := PanelContainer.new()
+	top.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	top.offset_left = 18
+	top.offset_top = 14
+	top.offset_right = -18
+	top.offset_bottom = 104
+	var top_style := StyleBoxFlat.new()
+	top_style.bg_color = Color(0.08,0.10,0.09,0.82)
+	top_style.set_corner_radius_all(14)
+	top_style.set_border_width_all(1)
+	top_style.border_color = Color("#8d875d")
+	top_style.content_margin_left = 16
+	top_style.content_margin_right = 16
+	top_style.content_margin_top = 8
+	top_style.content_margin_bottom = 8
+	top.add_theme_stylebox_override("panel",top_style)
+	root.add_child(top)
+
+	var top_row := HBoxContainer.new()
+	top_row.add_theme_constant_override("separation",18)
+	top.add_child(top_row)
+
+	var clock_box := VBoxContainer.new()
+	clock_box.custom_minimum_size.x = 190
+	top_row.add_child(clock_box)
+	var clock_title := Label.new()
+	clock_title.text = "%02d:%02d" % [state.hour,state.minute]
+	clock_title.name = "ClockValue"
+	clock_title.add_theme_font_size_override("font_size",27)
+	clock_title.add_theme_color_override("font_color",Color("#fff0d1"))
+	clock_box.add_child(clock_title)
+	var location := Label.new()
+	location.text = "SENIN, HARI %d  •  DESA SUKAMAJU" % state.day
+	location.add_theme_font_size_override("font_size",10)
+	location.add_theme_color_override("font_color",Color("#d5c9ad"))
+	clock_box.add_child(location)
+
+	var rep_box := VBoxContainer.new()
+	rep_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top_row.add_child(rep_box)
+	var rep_title := Label.new()
+	rep_title.text = "REPUTASI WARGA"
+	rep_title.add_theme_font_size_override("font_size",11)
+	rep_title.add_theme_color_override("font_color",Color("#e5c57c"))
+	rep_box.add_child(rep_title)
+	var rep_value := Label.new()
+	rep_value.name = "ReputationValue"
+	rep_value.text = "★ ★ ★ ★ ★"
+	rep_value.add_theme_font_size_override("font_size",17)
+	rep_value.add_theme_color_override("font_color",Color("#e6c47a"))
+	rep_box.add_child(rep_value)
+
+	var energy_box := VBoxContainer.new()
+	energy_box.custom_minimum_size.x = 180
+	top_row.add_child(energy_box)
+	var energy_title := Label.new()
+	energy_title.name = "EnergyValue"
+	energy_title.text = "ENERGI %d%%" % state.energy
+	energy_title.add_theme_font_size_override("font_size",11)
+	energy_title.add_theme_color_override("font_color",Color("#e6e0cd"))
+	energy_box.add_child(energy_title)
+	var energy_bar := ProgressBar.new()
+	energy_bar.name = "EnergyBar"
+	energy_bar.min_value = 0
+	energy_bar.max_value = 100
+	energy_bar.value = state.energy
+	energy_bar.custom_minimum_size = Vector2(160,13)
+	energy_bar.show_percentage = false
+	var bar_bg := StyleBoxFlat.new()
+	bar_bg.bg_color = Color("#38443a")
+	bar_bg.set_corner_radius_all(7)
+	var bar_fill := StyleBoxFlat.new()
+	bar_fill.bg_color = Color("#69c982")
+	bar_fill.set_corner_radius_all(7)
+	energy_bar.add_theme_stylebox_override("background",bar_bg)
+	energy_bar.add_theme_stylebox_override("fill",bar_fill)
+	energy_box.add_child(energy_bar)
+
+	var rank := Label.new()
+	rank.text = "PERINGKAT\n#%d" % maxi(1, 1000000-state.reputation*120)
+	rank.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	rank.add_theme_font_size_override("font_size",13)
+	rank.add_theme_color_override("font_color",Color("#f0d49a"))
+	rank.custom_minimum_size.x = 130
+	top_row.add_child(rank)
+
+	var menu_button := Button.new()
+	menu_button.text = "☰"
+	menu_button.custom_minimum_size = Vector2(54,52)
+	menu_button.add_theme_font_size_override("font_size",25)
+	menu_button.pressed.connect(_toggle_action_menu)
+	top_row.add_child(menu_button)
+
+	# Mission card at upper-left, matching the reference layout.
+	var mission := PanelContainer.new()
+	mission.position = Vector2(20,122)
+	mission.custom_minimum_size = Vector2(310,164)
+	var mission_style := StyleBoxFlat.new()
+	mission_style.bg_color = Color(0.08,0.09,0.08,0.82)
+	mission_style.set_corner_radius_all(12)
+	mission_style.border_width_left = 3
+	mission_style.border_color = Color("#e5bb60")
+	mission_style.content_margin_left = 13
+	mission_style.content_margin_right = 13
+	mission_style.content_margin_top = 10
+	mission_style.content_margin_bottom = 10
+	mission.add_theme_stylebox_override("panel",mission_style)
+	root.add_child(mission)
+	var mission_box := VBoxContainer.new()
+	mission_box.add_theme_constant_override("separation",7)
+	mission.add_child(mission_box)
+	var mission_header := Label.new()
+	mission_header.text = "✦  MISI HARIAN"
+	mission_header.add_theme_font_size_override("font_size",14)
+	mission_header.add_theme_color_override("font_color",Color("#eac66d"))
+	mission_box.add_child(mission_header)
+	mission_label = Label.new()
+	mission_label.add_theme_font_size_override("font_size",15)
+	mission_label.add_theme_color_override("font_color",Color("#fff0d2"))
+	mission_box.add_child(mission_label)
+	mission_detail = Label.new()
+	mission_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	mission_detail.add_theme_font_size_override("font_size",12)
+	mission_detail.add_theme_color_override("font_color",Color("#d7d0bf"))
+	mission_box.add_child(mission_detail)
+
+	# Compact in-world phone shortcut on the right.
+	var phone := Button.new()
+	phone.text = "▣\nHP"
+	phone.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
+	phone.offset_left = -82
+	phone.offset_top = -10
+	phone.offset_right = -18
+	phone.offset_bottom = 78
+	phone.add_theme_font_size_override("font_size",17)
+	phone.pressed.connect(_toggle_action_menu)
+	root.add_child(phone)
+
+	# Contextual action card near the lower-right.
+	var interact := Button.new()
+	interact.text = "MASUK / INTERAKSI"
+	interact.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	interact.offset_left = -240
+	interact.offset_top = -76
+	interact.offset_right = -18
+	interact.offset_bottom = -18
+	interact.add_theme_font_size_override("font_size",15)
+	interact.pressed.connect(_interact)
+	root.add_child(interact)
+
+	# The old full action grid is retained inside a collapsible menu.
+	action_menu = PanelContainer.new()
+	action_menu.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
+	action_menu.offset_left = -330
+	action_menu.offset_top = -210
+	action_menu.offset_right = -18
+	action_menu.offset_bottom = 210
+	action_menu.visible = false
+	var menu_style := StyleBoxFlat.new()
+	menu_style.bg_color = Color(0.08,0.10,0.09,0.94)
+	menu_style.set_corner_radius_all(12)
+	menu_style.content_margin_left = 10
+	menu_style.content_margin_right = 10
+	menu_style.content_margin_top = 10
+	menu_style.content_margin_bottom = 10
+	action_menu.add_theme_stylebox_override("panel",menu_style)
+	root.add_child(action_menu)
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(300,390)
+	action_menu.add_child(scroll)
 	var actions := GridContainer.new()
 	actions.columns = 2
-	actions.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	actions.position = Vector2(-340,-260)
-	controls_layer.add_child(actions)
+	actions.add_theme_constant_override("h_separation",7)
+	actions.add_theme_constant_override("v_separation",7)
+	scroll.add_child(actions)
 	_add_action(actions,"INTERAKSI",_interact)
 	_add_action(actions,"KERJA / SHIFT",_work)
 	_add_action(actions,"LAMAR KERJA",_apply_job)
 	_add_action(actions,"BELI STOK",_buy_stock)
 	_add_action(actions,"BANGUN WARUNG",_build_warung)
-	_add_action(actions,"OPERASIKAN WARUNG",_run_business)
-	_add_action(actions,"PROPERTI & KENDARAAN",_buy_asset)
+	_add_action(actions,"LAPORAN USAHA",_run_business)
+	_add_action(actions,"PROPERTI",_buy_asset)
 	_add_action(actions,"SIMPAN LOKAL",_save_local)
 	_add_action(actions,"SIMPAN CLOUD",_save_cloud)
 	_add_action(actions,"MUAT CLOUD",_load_cloud)
 	_add_action(actions,"ISTIRAHAT",_rest)
 	_add_action(actions,"BUKA TOKO",_open_shop)
 	_add_action(actions,"MISI HARIAN",_show_quests)
-	_add_action(actions,"SIMPAN PROGRESS",_save_local)
+	_add_action(actions,"SIMPAN PROGRES",_save_local)
+	_refresh_hud()
 
+func _toggle_action_menu() -> void:
+	if is_instance_valid(action_menu):
+		action_menu.visible = not action_menu.visible
+
+func _refresh_hud() -> void:
+	if is_instance_valid(hud):
+		hud.text = "%s  |  Rp%d  |  Bank Rp%d\nEnergi %d  Lapar %d  Haus %d  Sehat %d\nHari %d • %02d:%02d  |  %s" % [state.player_name,state.cash,state.bank,state.energy,state.hunger,state.thirst,state.health,state.day,state.hour,state.minute,state.job_title]
+	if is_instance_valid(controls_layer):
+		var clock_value := controls_layer.find_child("ClockValue",true,false) as Label
+		if clock_value: clock_value.text = "%02d:%02d" % [state.hour,state.minute]
+		var energy_value := controls_layer.find_child("EnergyValue",true,false) as Label
+		if energy_value: energy_value.text = "ENERGI %d%%" % state.energy
+		var energy_bar := controls_layer.find_child("EnergyBar",true,false) as ProgressBar
+		if energy_bar: energy_bar.value = state.energy
+		var rep_value := controls_layer.find_child("ReputationValue",true,false) as Label
+		if rep_value: rep_value.text = "★ " + str(state.reputation) + " REP"
+		var mission_title := "Mulai Bekerja"
+		var mission_desc := "Selesaikan satu shift pekerjaan."
+		if is_instance_valid(quest_system) and not quest_system.quests.is_empty():
+			var q: Dictionary = quest_system.quests[0]
+			mission_title = str(q.get("title",mission_title))
+			mission_desc = "%s  •  %d/%d" % [str(q.get("description",mission_desc)),int(q.get("progress",0)),int(q.get("target",1))]
+		if is_instance_valid(mission_label): mission_label.text = mission_title
+		if is_instance_valid(mission_detail): mission_detail.text = mission_desc
 func _add_action(parent: GridContainer, label: String, callback: Callable) -> void:
 	if state.uid.is_empty() and (label == "SIMPAN CLOUD" or label == "MUAT CLOUD"):
 		return
@@ -247,6 +469,8 @@ func _process(delta: float) -> void:
 		player.velocity = iso * 180
 	else: player.velocity = Vector2.ZERO
 	player.move_and_slide()
+	if is_instance_valid(world_3d_view):
+		world_3d_view.call("set_player_screen_position", player.position)
 	clock_tick += delta
 	if clock_tick >= 12.0:
 		clock_tick = 0
