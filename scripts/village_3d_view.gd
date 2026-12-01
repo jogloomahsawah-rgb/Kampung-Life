@@ -195,6 +195,8 @@ func _build_world() -> void:
 	_build_school(_city_pos(140,30))
 	_build_mosque(_city_pos(-75,-15))
 	_build_mill(_city_pos(60,-40))
+	_build_village_hall(_city_pos(20,25))
+	_build_expedition_kiosk(_city_pos(220,20))
 	_build_gate(_city_pos(-100,0))
 
 	# Lapangan warga menggantikan kompleks stadion kota: tetap ada ruang football kampung.
@@ -343,6 +345,32 @@ func _build_market(origin: Vector3) -> void:
 		_box(g,"Produce table",Vector3(x,0.75,0.7),Vector3(2.1,0.12,1.0),_mat("#765139"))
 		for n in range(5):
 			_sphere(g,"Produce",Vector3(x-0.75+n*0.36,1.05,0.68),0.16,_mat(["#d3aa43","#b74e36","#63944e"][(n+stall)%3]))
+
+
+func _build_village_hall(origin: Vector3) -> void:
+	var g := Node3D.new()
+	g.name = "Balai Desa Sukamaju"
+	g.position = origin
+	world_root.add_child(g)
+	_box(g,"Hall foundation",Vector3(0,0.12,0),Vector3(7.8,0.24,5.8),_mat("#c9b995"))
+	_box(g,"Hall rear wall",Vector3(0,1.65,-2.55),Vector3(7.2,3.1,0.22),_surface_mat("#e5d9bd",0.95,113,0.05))
+	_box(g,"Hall left wall",Vector3(-3.5,1.55,0),Vector3(0.2,2.9,5.1),_mat("#d6c6a5"))
+	_box(g,"Hall right wall",Vector3(3.5,1.55,0),Vector3(0.2,2.9,5.1),_mat("#d6c6a5"))
+	_box(g,"Hall roof",Vector3(0,3.25,-0.2),Vector3(8.0,0.28,6.2),_surface_mat("#765b43",0.9,127,0.08))
+	_box(g,"Hall front steps",Vector3(0,0.22,3.0),Vector3(4.0,0.28,1.0),_mat("#b6a98e"))
+	_add_sign(g,Vector3(0,2.55,2.72),"BALAI DESA SUKAMAJU")
+
+func _build_expedition_kiosk(origin: Vector3) -> void:
+	var g := Node3D.new()
+	g.name = "Agen Ekspedisi"
+	g.position = origin
+	world_root.add_child(g)
+	_box(g,"Courier kiosk floor",Vector3.ZERO,Vector3(4.8,0.14,4.0),_mat("#c7b99e"))
+	_box(g,"Courier kiosk wall",Vector3(0,1.25,-1.8),Vector3(4.5,2.5,0.18),_surface_mat("#e1d1ad",0.95,131,0.05))
+	_box(g,"Courier kiosk side",Vector3(-2.2,1.15,0),Vector3(0.18,2.3,3.6),_mat("#c6ad85"))
+	_box(g,"Courier kiosk roof",Vector3(0,2.55,0),Vector3(5.0,0.2,4.3),_mat("#47745f"))
+	_box(g,"Parcel counter",Vector3(0,0.7,1.05),Vector3(2.7,1.0,0.55),_mat("#75503a"))
+	_add_sign(g,Vector3(0,2.0,2.08),"AGEN KIRIM")
 
 func _build_workshop(origin: Vector3) -> void:
 	var g := Node3D.new()
