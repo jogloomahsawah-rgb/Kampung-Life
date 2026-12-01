@@ -16,6 +16,7 @@ var nearby := "Jalan Desa"
 var clock_tick := 0.0
 var controls_layer: CanvasLayer
 var mobile_controls: KLMobileControls
+var village_world: KLVillageWorld
 var action_panel: VBoxContainer
 var npc_labels: Array[Dictionary] = []
 
@@ -27,6 +28,9 @@ var points := {
 }
 
 func _ready() -> void:
+    village_world = KLVillageWorld.new()
+    village_world.name = "VillageWorld"
+    add_child(village_world)
 	state = get_node("/root/GameState")
 	jobs = KLJobManager.new(); economy = KLEconomyManager.new()
 	business = KLBusinessManager.new(); properties = KLPropertyManager.new()
