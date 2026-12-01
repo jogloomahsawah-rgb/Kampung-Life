@@ -54,10 +54,14 @@ var action_panel: VBoxContainer
 var npc_labels: Array[Dictionary] = []
 
 var points := {
-	"Warung Makan": Vector2(5, 2), "Rumah": Vector2(1, 5),
-	"Pasar Desa": Vector2(-5, 1), "Sawah Timur": Vector2(-4, -5),
-	"Bengkel Pak Darto": Vector2(8, -3), "Agen Ekspedisi": Vector2(-8, 5),
-	"Penggilingan": Vector2(0, -8), "Balai Desa": Vector2(0, 5)
+	"Warung Makan": Vector2(-5.85, 0.03),
+	"Rumah": Vector2(-14.12, 1.91),
+	"Pasar Desa": Vector2(2.98, 1.91),
+	"Sawah Timur": Vector2(-17.99, 5.0),
+	"Bengkel Pak Darto": Vector2(11.81, -2.79),
+	"Agen Ekspedisi": Vector2(16.22, 2.79),
+	"Penggilingan": Vector2(-1.43, -3.83),
+	"Balai Desa": Vector2(-5.85, 3.34)
 }
 
 func _ready() -> void:
@@ -186,7 +190,7 @@ func _build_player() -> void:
 	player = CharacterBody2D.new()
 	player.name = "Player"
 	add_child(player)
-	player.position = Vector2.ZERO
+	player.position = _iso(points["Warung Makan"])
 	player.visible = false
 	var body := Polygon2D.new()
 	body.polygon = PackedVector2Array([Vector2(0,-20),Vector2(12,-6),Vector2(9,12),Vector2(-9,12),Vector2(-12,-6)])
