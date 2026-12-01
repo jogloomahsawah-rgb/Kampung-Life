@@ -16,7 +16,7 @@ func _ready() -> void:
 	open.position = Vector2(255, 350)
 	open.custom_minimum_size = Vector2(125, 48)
 	add_child(open)
-    open.visible = false
+	open.visible = false
 	open.pressed.connect(toggle)
 
 	panel = PanelContainer.new()
@@ -62,7 +62,7 @@ func refresh() -> void:
 			refresh()
 		)
 		list.add_child(button)
-    button.visible = false
+	button.visible = false
 
 	var separator := HSeparator.new()
 	list.add_child(separator)
@@ -81,4 +81,4 @@ func refresh() -> void:
 			refresh()
 		)
 		list.add_child(button)
-    button.visible = false
+	button.visible = false
