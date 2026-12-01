@@ -17,6 +17,7 @@ func _ready() -> void:
 	open.position = Vector2(650,350)
 	open.custom_minimum_size = Vector2(135,48)
 	add_child(open)
+    open.visible = false
 	open.pressed.connect(toggle)
 
 	panel = PanelContainer.new()
@@ -75,6 +76,7 @@ func refresh() -> void:
 			refresh()
 		)
 		list.add_child(button)
+    button.visible = false
 
 	var plant_button := Button.new()
 	plant_button.text = "TANAM BENIH"
