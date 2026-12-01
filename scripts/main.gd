@@ -28,6 +28,8 @@ var quest_system: KLQuestSystem
 var lifecycle: KLPlayerLifecycle
 var career_system: KLCareerSystem
 var career_ui: KLCareerUI
+var transport_system: KLTransportSystem
+var transport_ui: KLTransportUI
 var action_panel: VBoxContainer
 var npc_labels: Array[Dictionary] = []
 
@@ -39,19 +41,19 @@ var points := {
 }
 
 func _ready() -> void:
-    village_world = KLVillageWorld.new()
-    village_world.name = "VillageWorld"
-    add_child(village_world)
-    village_life = KLVillageLife.new()
-    village_life.name = "VillageLife"
-    add_child(village_life)
-    day_cycle = KLDayCycle.new()
-    day_cycle.name = "DayCycle"
-    day_cycle.set_time(8, 0)
-    add_child(day_cycle)
-    inventory_system = KLInventorySystem.new()
-    inventory_system.name = "InventorySystem"
-    add_child(inventory_system)
+	village_world = KLVillageWorld.new()
+	village_world.name = "VillageWorld"
+	add_child(village_world)
+	village_life = KLVillageLife.new()
+	village_life.name = "VillageLife"
+	add_child(village_life)
+	day_cycle = KLDayCycle.new()
+	day_cycle.name = "DayCycle"
+	day_cycle.set_time(8, 0)
+	add_child(day_cycle)
+	inventory_system = KLInventorySystem.new()
+	inventory_system.name = "InventorySystem"
+	add_child(inventory_system)
 	state = get_node("/root/GameState")
 	jobs = KLJobManager.new(); economy = KLEconomyManager.new()
 	business = KLBusinessManager.new(); properties = KLPropertyManager.new()
@@ -91,6 +93,14 @@ func _ready() -> void:
 	npc_interactions.setup(state, dialogue_system)
 	add_child(npc_interactions)
 	_build_player()
+	transport_system = KLTransportSystem.new()
+	transport_system.name = "TransportSystem"
+	transport_system.setup(state, player, points)
+	add_child(transport_system)
+	transport_ui = KLTransportUI.new()
+	transport_ui.name = "TransportUI"
+	transport_ui.setup(transport_system)
+	add_child(transport_ui)
 	_build_hud()
 	mobile_controls = KLMobileControls.new()
 	mobile_controls.interact_callback = _interact
