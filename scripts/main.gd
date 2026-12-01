@@ -40,6 +40,8 @@ var livestock_system: KLLivestockSystem
 var livestock_ui: KLLivestockUI
 var customer_system: KLBusinessCustomerSystem
 var customer_ui: KLBusinessCustomerUI
+var expansion_system: KLBusinessExpansionSystem
+var expansion_ui: KLBusinessExpansionUI
 var action_panel: VBoxContainer
 var npc_labels: Array[Dictionary] = []
 
@@ -152,6 +154,14 @@ func _ready() -> void:
 	customer_ui.name = "BusinessCustomerUI"
 	customer_ui.setup(customer_system)
 	add_child(customer_ui)
+	expansion_system = KLBusinessExpansionSystem.new()
+	expansion_system.name = "BusinessExpansionSystem"
+	expansion_system.setup(state)
+	add_child(expansion_system)
+	expansion_ui = KLBusinessExpansionUI.new()
+	expansion_ui.name = "BusinessExpansionUI"
+	expansion_ui.setup(expansion_system)
+	add_child(expansion_ui)
 	_build_hud()
 	mobile_controls = KLMobileControls.new()
 	mobile_controls.interact_callback = _interact
