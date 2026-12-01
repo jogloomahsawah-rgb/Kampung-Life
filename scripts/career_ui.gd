@@ -15,7 +15,7 @@ func _ready() -> void:
 	open_button.position = Vector2(125, 350)
 	open_button.custom_minimum_size = Vector2(120, 48)
 	add_child(open_button)
-    open_button.visible = false
+	open_button.visible = false
 	open_button.pressed.connect(toggle)
 
 	panel = PanelContainer.new()
@@ -67,7 +67,7 @@ func refresh() -> void:
 			refresh()
 		)
 		card.add_child(button)
-    button.visible = false
+	button.visible = false
 
 	var work := Button.new()
 	work.text = "MULAI SHIFT"
