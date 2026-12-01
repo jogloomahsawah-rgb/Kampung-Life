@@ -28,36 +28,43 @@ jobs:
           export-templates: true
       - name: Validate project
         run: godot --headless --editor --path . --quit
-      - name: Runtime startup smoke test
-        run: godot --headless --path . --quit-after 5
-      - name: Guest game-start smoke test
+      - name: Main menu and guest-start smoke test
         run: |
-          cat > /tmp/game_start_smoke.gd <<'EOF'
+          cat > /tmp/app_smoke.gd <<'EOF'
           extends SceneTree
           func _initialize() -> void:
               call_deferred("_run")
           func _run() -> void:
-              var state_script = load("res://scripts/game_state.gd")
-              if state_script == null:
-                  push_error("GameState script failed to load")
+              var packed = load("res://scenes/main.tscn")
+              if packed == null:
+                  push_error("Main scene failed to load")
                   quit(1)
                   return
-              var state = state_script.new()
-              state.name = "GameState"
-              root.add_child(state)
-              var game_script = load("res://scripts/main.gd")
-              if game_script == null:
-                  push_error("Main game script failed to load")
+              root.add_child(packed.instantiate())
+              await process_frame
+              await process_frame
+              var auth = root.get_node_or_null("AuthScreen")
+              if auth == null:
+                  push_error("Auth screen was not created")
                   quit(1)
                   return
-              var game = Node2D.new()
-              game.set_script(game_script)
-              root.add_child(game)
+              var home = auth.get("home_panel") as VBoxContainer
+              if home == null or home.get_child_count() == 0 or not (home.get_child(0) is Button):
+                  push_error("Start button is missing")
+                  quit(1)
+                  return
+              (home.get_child(0) as Button).pressed.emit()
               await process_frame
               await process_frame
+              await process_frame
+              if root.get_node_or_null("KampungLifeGame") == null:
+                  push_error("Guest start did not create the game")
+                  quit(1)
+                  return
+              print("PASS: main menu appears and guest start launches the game")
               quit()
           EOF
-          godot --headless --path . --script /tmp/game_start_smoke.gd
+          godot --headless --path . --script /tmp/app_smoke.gd
       - name: Export Web
         run: |
           mkdir -p build/web
