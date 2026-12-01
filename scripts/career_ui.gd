@@ -67,7 +67,6 @@ func refresh() -> void:
 			refresh()
 		)
 		card.add_child(button)
-	button.visible = false
 
 	var work := Button.new()
 	work.text = "MULAI SHIFT"
