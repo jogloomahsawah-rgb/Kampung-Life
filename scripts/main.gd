@@ -38,6 +38,8 @@ var farm_system: KLFarmSystem
 var farm_ui: KLFarmUI
 var livestock_system: KLLivestockSystem
 var livestock_ui: KLLivestockUI
+var customer_system: KLBusinessCustomerSystem
+var customer_ui: KLBusinessCustomerUI
 var action_panel: VBoxContainer
 var npc_labels: Array[Dictionary] = []
 
@@ -142,6 +144,14 @@ func _ready() -> void:
 	livestock_ui.name = "LivestockUI"
 	livestock_ui.setup(livestock_system)
 	add_child(livestock_ui)
+	customer_system = KLBusinessCustomerSystem.new()
+	customer_system.name = "BusinessCustomerSystem"
+	customer_system.setup(state)
+	add_child(customer_system)
+	customer_ui = KLBusinessCustomerUI.new()
+	customer_ui.name = "BusinessCustomerUI"
+	customer_ui.setup(customer_system)
+	add_child(customer_ui)
 	_build_hud()
 	mobile_controls = KLMobileControls.new()
 	mobile_controls.interact_callback = _interact
@@ -256,6 +266,7 @@ func _toast(message: String) -> void:
 
 func _advance_time() -> void:
 	state.minute += 10
+	customer_system.update_time()
 	if state.minute >= 60:
 		state.minute -= 60; state.hour += 1
 	if state.hour >= 24:
