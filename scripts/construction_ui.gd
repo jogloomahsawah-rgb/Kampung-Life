@@ -17,7 +17,7 @@ func _ready() -> void:
 	button.position = Vector2(520,350)
 	button.custom_minimum_size = Vector2(125,48)
 	add_child(button)
-    button.visible = false
+	button.visible = false
 	button.pressed.connect(toggle)
 
 	panel = PanelContainer.new()
