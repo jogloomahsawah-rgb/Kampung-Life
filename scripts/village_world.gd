@@ -94,7 +94,7 @@ func _draw() -> void:
 		draw_line(p, p+Vector2(0,-15), Color("#806b4c"), 3.0)
 
 func _draw_tree(p: Vector2) -> void:
-	draw_ellipse(p+Vector2(0,5), Vector2(22,10), Color("#78966a"))
+	_draw_oval(p+Vector2(0,5), Vector2(22,10), Color("#78966a"))
 	draw_rect(Rect2(p.x-4,p.y-30,8,31), Color("#79563b"))
 	poly(PackedVector2Array([
 		p+Vector2(0,-77),p+Vector2(31,-38),
@@ -146,7 +146,7 @@ func _draw_building(b: Dictionary) -> void:
 	draw_string(ThemeDB.fallback_font, Vector2(p.x-34,p.y-65), b.name, HORIZONTAL_ALIGNMENT_LEFT, 70, 9, Color("#514333"))
 
 
-func draw_ellipse(center: Vector2, radius: Vector2, color: Color) -> void:
+func _draw_oval(center: Vector2, radius: Vector2, color: Color) -> void:
 	var points := PackedVector2Array()
 	for i in range(17):
 		var angle := TAU * float(i) / 16.0
