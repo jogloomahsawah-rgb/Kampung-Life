@@ -155,6 +155,87 @@ func _build_river_and_fields(grass: Material, water: Material, bank: Material) -
 		for row in range(4):
 			_box(world_root,"Rice paddy row",p+Vector3(0,0.055,-0.72+row*0.46),Vector3(0.94,0.018,0.035),_mat("#a8c66d"))
 
+
+func _build_street_lamp(pos: Vector3, index: int) -> void:
+	var g := Node3D.new()
+	g.name = "Street lamp %02d" % index
+	g.position = pos
+	world_root.add_child(g)
+	var pole := _mat("#4d554e",0.55,0.35)
+	var lamp := _mat("#ffe2a2",0.28)
+	_cylinder(g,"Lamp post",Vector3(0,2.1,0),0.075,4.2,pole)
+	_box(g,"Lamp arm",Vector3(0.34,4.05,0),Vector3(0.72,0.08,0.08),pole)
+	_box(g,"Lamp shade",Vector3(0.68,3.98,0),Vector3(0.38,0.12,0.32),pole)
+	_sphere(g,"Lamp bulb",Vector3(0.68,3.89,0),0.11,lamp)
+
+func _build_power_pole(pos: Vector3, index: int) -> void:
+	var g := Node3D.new()
+	g.name = "Electric pole %02d" % index
+	g.position = pos
+	world_root.add_child(g)
+	var wood := _mat("#76563c")
+	var cable := _mat("#242c2b",0.5,0.15)
+	_cylinder(g,"Concrete utility pole",Vector3(0,3.1,0),0.13,6.2,_mat("#827f70"))
+	_box(g,"Crossbar",Vector3(0,5.65,0),Vector3(1.45,0.12,0.14),wood)
+	for x in [-0.52,0,0.52]:
+		_cylinder(g,"Insulator",Vector3(x,5.82,0),0.07,0.22,_mat("#d8d1b8"))
+	# Short visible cable spans between poles, kept low-poly for mobile.
+	_box(g,"Overhead cable",Vector3(0,5.52,1.8),Vector3(0.035,0.035,3.6),cable)
+
+func _build_bench(pos: Vector3, index: int) -> void:
+	var g := Node3D.new()
+	g.name = "Village bench %02d" % index
+	g.position = pos
+	world_root.add_child(g)
+	var timber := _mat("#896343")
+	var iron := _mat("#414b46",0.5,0.35)
+	_box(g,"Bench seat",Vector3(0,0.52,0),Vector3(1.65,0.12,0.48),timber)
+	_box(g,"Bench back",Vector3(0,0.92,-0.2),Vector3(1.65,0.62,0.12),timber)
+	for x in [-0.62,0.62]:
+		_box(g,"Bench leg",Vector3(x,0.26,0),Vector3(0.12,0.52,0.38),iron)
+
+func _build_yard_details(pos: Vector3, index: int) -> void:
+	var g := Node3D.new()
+	g.name = "Home garden %02d" % index
+	g.position = pos
+	world_root.add_child(g)
+	_box(g,"Garden soil",Vector3(0,0.04,0),Vector3(2.4,0.08,1.45),_mat("#806847"))
+	for row in range(2):
+		for col in range(4):
+			var x := -0.82 + col*0.54
+			var z := -0.34 + row*0.68
+			_cylinder(g,"Vegetable stem",Vector3(x,0.28,z),0.045,0.48,_mat("#477448"))
+			_sphere(g,"Vegetable leaves",Vector3(x,0.52,z),0.22,_mat("#67964d"))
+
+func _build_small_animal(pos: Vector3, index: int) -> void:
+	var g := Node3D.new()
+	g.name = "Village chicken %02d" % index
+	g.position = pos
+	world_root.add_child(g)
+	var feather := _mat("#d6c6a4")
+	var red := _mat("#a94d3b")
+	var beak := _mat("#d9a64c")
+	_sphere(g,"Chicken body",Vector3(0,0.34,0),0.32,feather)
+	_sphere(g,"Chicken head",Vector3(0.18,0.58,0),0.17,feather)
+	_sphere(g,"Chicken comb",Vector3(0.18,0.75,0),0.08,red)
+	_box(g,"Chicken beak",Vector3(0.34,0.56,0),Vector3(0.15,0.08,0.10),beak)
+	for x in [-0.12,0.16]:
+		_cylinder(g,"Chicken leg",Vector3(x,0.12,0),0.025,0.24,beak)
+
+func _build_roadside_life() -> void:
+	var lamp_positions := [_city_pos(-62,-38),_city_pos(48,-40),_city_pos(48,38),_city_pos(154,35),_city_pos(208,0),_city_pos(-23,-18),_city_pos(108,-32)]
+	for i in range(lamp_positions.size()):
+		_build_street_lamp(lamp_positions[i],i)
+	var pole_positions := [_city_pos(-82,-28),_city_pos(-23,-28),_city_pos(14,-28),_city_pos(76,-28),_city_pos(154,-28),_city_pos(220,-28)]
+	for i in range(pole_positions.size()):
+		_build_power_pole(pole_positions[i],i)
+	_build_bench(_city_pos(-42,-44),0)
+	_build_bench(_city_pos(180,37),1)
+	_build_yard_details(_city_pos(-55,20),0)
+	_build_yard_details(_city_pos(36,34),1)
+	_build_small_animal(_city_pos(-75,33),0)
+	_build_small_animal(_city_pos(-68,34),1)
+
 func _build_world() -> void:
 	world_root = Node3D.new()
 	world_root.name = "Sukamaju3D"
@@ -198,6 +279,7 @@ func _build_world() -> void:
 	_build_village_hall(_city_pos(20,25))
 	_build_expedition_kiosk(_city_pos(220,20))
 	_build_gate(_city_pos(-100,0))
+	_build_roadside_life()
 
 	# Lapangan warga menggantikan kompleks stadion kota: tetap ada ruang football kampung.
 	var field_mat := _mat("#477d4d",1.0)
