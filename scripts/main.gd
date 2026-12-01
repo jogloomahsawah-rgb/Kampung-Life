@@ -276,14 +276,20 @@ func _toast(message: String) -> void:
 
 func _advance_time() -> void:
 	state.minute += 10
-	customer_system.update_time()
 	if state.minute >= 60:
-		state.minute -= 60; state.hour += 1
+		state.minute -= 60
+		state.hour += 1
 	if state.hour >= 24:
-		state.hour=0; state.day+=1
-		state.hunger=maxi(0,state.hunger-8); state.thirst=maxi(0,state.thirst-10)
-		state.energy=mini(100,state.energy+15)
-	if state.hunger == 0 or state.thirst == 0: state.health=maxi(1,state.health-2)
+		state.hour = 0
+		state.day += 1
+		state.hunger = maxi(0, state.hunger - 8)
+		state.thirst = maxi(0, state.thirst - 10)
+		state.energy = mini(100, state.energy + 15)
+
+	# Simulasi bisnis dijalankan setelah jam dan hari diperbarui.
+	customer_system.update_time()
+	if state.hunger == 0 or state.thirst == 0:
+		state.health = maxi(1, state.health - 2)
 	state.changed.emit()
 
 func _interact() -> void:
