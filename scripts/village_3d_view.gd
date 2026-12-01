@@ -87,6 +87,74 @@ func _cylinder(parent: Node3D, label: String, pos: Vector3, radius: float, heigh
 	parent.add_child(node)
 	return node
 
+
+func _city_pos(city_x: float, city_z: float) -> Vector3:
+	# Koordinat ruang dunia langsung dari layout FTTR CITY v21, diperkecil untuk kampung.
+	return Vector3((city_x - 73.0) * 0.16, 0.0, (city_z + 5.3) * 0.16)
+
+func _road_between(a: Vector3, b: Vector3, width: float, material: Material, label: String) -> void:
+	var delta := b - a
+	var length := Vector2(delta.x, delta.z).length()
+	if length < 0.05:
+		return
+	var road := _box(world_root, label, (a + b) * 0.5 + Vector3(0, 0.015, 0), Vector3(width, 0.10, length + 0.16), material)
+	road.rotation.y = atan2(delta.x, delta.z)
+
+func _road_line(city_a: Vector2, city_b: Vector2, width: float, material: Material, label: String) -> void:
+	_road_between(_city_pos(city_a.x, city_a.y), _city_pos(city_b.x, city_b.y), width, material, label)
+
+func _build_fttr_village_roads(asphalt: Material, concrete: Material, pale: Material) -> void:
+	# Jaringan jalan mengikuti koordinat jalan utama FTTR CITY v21, lalu disederhanakan untuk kampung.
+	var vertical := [-104.0, -62.0, -23.0, 14.0, 48.0, 76.0, 108.0, 154.0, 208.0, 250.0]
+	var horizontal := [-58.0, -21.0, -5.5, 2.0, 47.5]
+	for i in range(vertical.size()):
+		var x: float = vertical[i]
+		var z0 := -58.0
+		var z1 := 47.5
+		if i == 4:
+			_road_line(Vector2(x,z0), Vector2(x,z1), 1.45, asphalt, "FTTR main village road %d" % i)
+		elif i == 7:
+			_road_line(Vector2(x,z0), Vector2(x,z1), 1.35, asphalt, "FTTR market road %d" % i)
+		else:
+			_road_line(Vector2(x,z0), Vector2(x,z1), 0.88, concrete, "FTTR neighborhood lane %d" % i)
+	for j in range(horizontal.size()):
+		var z: float = horizontal[j]
+		var x_end := 250.0
+		if j == 2:
+			x_end = 84.0
+		elif j == 3:
+			continue
+		_road_line(Vector2(-104.0,z), Vector2(x_end,z), 1.35 if j == 2 or j == 4 else 0.92, asphalt if j == 2 or j == 4 else concrete, "FTTR cross village road %d" % j)
+	_road_line(Vector2(108.0,2.0), Vector2(250.0,2.0), 0.92, concrete, "East settlement lane")
+	# Jembatan kampung melintasi sungai pada beberapa pertemuan jalan.
+	for x in [-62.0, -23.0, 14.0, 48.0, 76.0, 108.0, 154.0, 208.0]:
+		var bridge := _city_pos(x, 11.0)
+		_box(world_root, "Stone bridge deck", bridge + Vector3(0,0.12,0), Vector3(1.8,0.22,2.4), pale)
+		for side in [-1.0,1.0]:
+			_box(world_root, "Bridge rail", bridge + Vector3(side*0.82,0.48,0), Vector3(0.10,0.55,2.4), _mat("#80694e"))
+
+func _build_river_and_fields(grass: Material, water: Material, bank: Material) -> void:
+	# Sungai berkelok mengikuti centerline FTTR CITY, diubah menjadi sungai kampung.
+	var river_points := [Vector2(256,-10),Vector2(228,-6),Vector2(200,-12),Vector2(172,-8),Vector2(150,-14),Vector2(132,-17),Vector2(112,-9),Vector2(92,0),Vector2(72,8),Vector2(52,12),Vector2(32,9),Vector2(12,11),Vector2(-6,16),Vector2(-24,13),Vector2(-42,17),Vector2(-60,23),Vector2(-80,19),Vector2(-104,27)]
+	for i in range(river_points.size()-1):
+		var a := _city_pos(river_points[i].x, river_points[i].y)
+		var b := _city_pos(river_points[i+1].x, river_points[i+1].y)
+		_road_between(a,b,1.55,bank,"River bank %d" % i)
+		_road_between(a + Vector3(0,0.035,0),b + Vector3(0,0.035,0),1.18,water,"Kali Sukamaju %d" % i)
+	# Danau timur menjadi embung kampung.
+	var lake_pos := _city_pos(132.0,-19.0)
+	var lake := _sphere(world_root,"Embung Sukamaju",lake_pos+Vector3(0,0.04,0),1.0,water)
+	lake.scale = Vector3(2.45,0.10,1.55)
+	var shore := _sphere(world_root,"Embung grassy shore",lake_pos,1.0,grass)
+	shore.scale = Vector3(2.8,0.07,1.85)
+	# Petak sawah di sisi luar permukiman.
+	for i in range(6):
+		var p := _city_pos(-92.0 + i*7.0, 42.0)
+		var plot := _box(world_root,"Rice field plot %d" % i,p+Vector3(0,0.025,0),Vector3(1.05,0.045,2.0),_mat("#789e55"))
+		plot.rotation.y = -0.12
+		for row in range(4):
+			_box(world_root,"Rice paddy row",p+Vector3(0,0.055,-0.72+row*0.46),Vector3(0.94,0.018,0.035),_mat("#a8c66d"))
+
 func _build_world() -> void:
 	world_root = Node3D.new()
 	world_root.name = "Sukamaju3D"
@@ -108,62 +176,47 @@ func _build_world() -> void:
 	var glass := _mat("#8ebdc0", 0.22, 0.12)
 	var white := _mat("#eee7d5")
 
-	_box(world_root, "Village ground", Vector3(0,-0.34,0), Vector3(58,0.55,58), grass)
-	# Low-contrast grass patches add texture without visual noise.
-	for i in range(48):
-		var x := float((i * 17) % 43) - 21.0
-		var z := float((i * 29) % 43) - 21.0
-		_box(world_root, "Grass patch %02d" % i, Vector3(x,-0.045,z), Vector3(1.7,0.025,1.15), grass_light, Vector3(0, float(i*13 % 180), 0))
+	_box(world_root, "Sukamaju village terrain", Vector3(0,-0.34,0), Vector3(62,0.55,24), grass)
+	for i in range(70):
+		var x := -29.0 + float((i*17)%58)
+		var z := -10.0 + float((i*29)%20)
+		_box(world_root,"Grass texture patch %02d" % i,Vector3(x,-0.045,z),Vector3(1.2,0.025,0.72),grass_light,Vector3(0,float(i*13%180),0))
 
-	# Main road, sidewalks, curb stones and pedestrian crossing.
-	_box(world_root, "Main village asphalt", Vector3(0,-0.015,-1.7), Vector3(52,0.12,5.6), asphalt)
-	_box(world_root, "North sidewalk", Vector3(0,0.04,1.55), Vector3(52,0.18,1.05), pale_concrete)
-	_box(world_root, "South sidewalk", Vector3(0,0.04,-4.85), Vector3(52,0.18,1.05), pale_concrete)
-	_box(world_root, "North curb", Vector3(0,0.09,0.98), Vector3(52,0.25,0.18), white)
-	_box(world_root, "South curb", Vector3(0,0.09,-4.23), Vector3(52,0.25,0.18), white)
-	for i in range(8):
-		_box(world_root, "Road lane dash %d" % i, Vector3(-17.5+i*5.0,0.055,-1.7), Vector3(2.5,0.025,0.12), white)
-	for i in range(5):
-		_box(world_root, "Crosswalk stripe %d" % i, Vector3(12,0.06,-3.1+i*0.68), Vector3(3.0,0.03,0.38), white)
+	var river_water := _surface_mat("#5799a5",0.24,101,0.045)
+	var river_bank := _surface_mat("#8b9871",0.96,103,0.08)
+	_build_river_and_fields(grass,river_water,river_bank)
+	_build_fttr_village_roads(asphalt,concrete,pale_concrete)
 
-	# Side lane into the residential block.
-	_box(world_root, "Lane to houses", Vector3(2.2,0.0,6.0), Vector3(4.0,0.10,15.0), concrete)
-	_box(world_root, "Lane to market", Vector3(-7.0,0.0,1.0), Vector3(8.0,0.10,3.4), concrete)
-	_box(world_root, "Lane to mill", Vector3(-1.0,0.0,-9.0), Vector3(3.5,0.10,12.0), concrete)
+	# Titik fasilitas mengikuti blok permukiman pada map FTTR, dengan fungsi bangunan kampung.
+	_build_warung(_city_pos(20,-5))
+	_build_house(_city_pos(-55,12))
+	_build_market(_city_pos(100,12))
+	_build_workshop(_city_pos(180,-30))
+	_build_school(_city_pos(140,30))
+	_build_mosque(_city_pos(-75,-15))
+	_build_mill(_city_pos(60,-40))
+	_build_gate(_city_pos(-100,0))
 
-	_build_warung(Vector3(7.0,0,3.3))
-	_build_house(Vector3(1.8,0,9.0))
-	_build_market(Vector3(-8.0,0,2.0))
-	_build_workshop(Vector3(13.0,0,-5.0))
-	_build_school(Vector3(-13.0,0,8.0))
-	_build_mosque(Vector3(16.0,0,9.0))
-	_build_mill(Vector3(-1.0,0,-12.0))
+	# Lapangan warga menggantikan kompleks stadion kota: tetap ada ruang football kampung.
+	var field_mat := _mat("#477d4d",1.0)
+	var field_a := _city_pos(-48,-48)
+	_box(world_root,"Lapangan football Sukamaju",field_a+Vector3(0,0.03,0),Vector3(5.8,0.06,3.5),field_mat)
+	for x in [-2.55,2.55]:
+		_box(world_root,"Football goal post",field_a+Vector3(x,0.48,0),Vector3(0.10,0.95,1.1),white)
+	var field_b := _city_pos(181,23)
+	_box(world_root,"Lapangan voli warga",field_b+Vector3(0,0.03,0),Vector3(4.0,0.06,2.6),_mat("#a88c61"))
 
-	# Gate, boundary fence and planted sidewalk beds.
-	_build_gate(Vector3(-2.0,0,2.4))
-	for x in range(-18, 22, 3):
-		if x > -4 and x < 5:
-			continue
-		_box(world_root, "Fence planter %d" % x, Vector3(x,0.26,5.9), Vector3(2.6,0.52,1.0), _mat("#766d5d"))
-		_add_shrub(Vector3(x,0.55,5.9), leaf, leaf_light)
-	for i in range(13):
-		var x := -18.0 + i*3.0
-		_cylinder(world_root, "Fence post %d" % i, Vector3(x,1.0,11.7), 0.12, 2.0, white)
-		_box(world_root, "Fence rail %d" % i, Vector3(x,1.55,11.7), Vector3(2.9,0.10,0.12), metal)
-
-	# Roadside trees and smaller ornamental plants.
-	for p in [Vector2(-19,-8),Vector2(-16,-12),Vector2(-11,-13),Vector2(18,-10),Vector2(20,-2),Vector2(19,4),Vector2(-20,5),Vector2(-18,13),Vector2(11,14),Vector2(5,14)]:
-		_add_tree(_grid(p))
+	# Pepohonan dan pagar hidup mengikuti tepi blok dan bantaran sungai.
+	for p in [Vector2(-100,-52),Vector2(-85,-50),Vector2(-70,-50),Vector2(-8,-52),Vector2(24,-52),Vector2(65,-52),Vector2(120,-52),Vector2(220,-50),Vector2(240,43),Vector2(190,43),Vector2(80,43),Vector2(20,43),Vector2(-40,43),Vector2(-95,43),Vector2(-72,25),Vector2(30,20),Vector2(120,-5),Vector2(220,8)]:
+		_add_tree(_city_pos(p.x,p.y))
 	for i in range(18):
-		var p := Vector3(-19.0 + float((i*7)%38),0.0, -7.0 + float((i*11)%19))
-		if abs(p.x-7.0) < 5.0 and abs(p.z-3.3) < 4.0:
-			continue
-		_add_shrub(p, leaf, leaf_light)
+		var p := _city_pos(-95.0 + float((i*19)%330),-42.0 + float((i*13)%82))
+		_add_shrub(p,leaf,leaf_light)
 
-	_build_car(Vector3(-5.0,0,-2.2))
-	_add_npc(Vector3(-3.0,0,2.0), "#315a70", "#514336")
-	_add_npc(Vector3(10.5,0,7.0), "#d2a14f", "#46513d")
-	_add_npc(Vector3(-10.0,0,5.0), "#668c9c", "#514336")
+	_build_car(_city_pos(14,-21))
+	_add_npc(_city_pos(-12,-10),"#315a70","#514336")
+	_add_npc(_city_pos(105,18),"#d2a14f","#46513d")
+	_add_npc(_city_pos(165,-8),"#668c9c","#514336")
 
 func _build_camera() -> void:
 	var environment := WorldEnvironment.new()
@@ -189,10 +242,10 @@ func _build_camera() -> void:
 
 	camera = Camera3D.new()
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-	camera.size = 27.5
-	camera.position = Vector3(23,25,23)
+	camera.size = 39.0
+	camera.position = Vector3(23,30,23)
 	add_child(camera)
-	camera.look_at(Vector3(0,0,1), Vector3.UP)
+	camera.look_at(Vector3(0,0,0), Vector3.UP)
 	camera.make_current()
 
 func _grid(p: Vector2) -> Vector3:
