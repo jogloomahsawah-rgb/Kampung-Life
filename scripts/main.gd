@@ -34,6 +34,8 @@ var housing_system: KLHousingSystem
 var housing_ui: KLHousingUI
 var construction_system: KLConstructionSystem
 var construction_ui: KLConstructionUI
+var farm_system: KLFarmSystem
+var farm_ui: KLFarmUI
 var action_panel: VBoxContainer
 var npc_labels: Array[Dictionary] = []
 
@@ -122,6 +124,14 @@ func _ready() -> void:
 	construction_ui.name = "ConstructionUI"
 	construction_ui.setup(construction_system)
 	add_child(construction_ui)
+	farm_system = KLFarmSystem.new()
+	farm_system.name = "FarmSystem"
+	farm_system.setup(state, village_world)
+	add_child(farm_system)
+	farm_ui = KLFarmUI.new()
+	farm_ui.name = "FarmUI"
+	farm_ui.setup(farm_system)
+	add_child(farm_ui)
 	_build_hud()
 	mobile_controls = KLMobileControls.new()
 	mobile_controls.interact_callback = _interact

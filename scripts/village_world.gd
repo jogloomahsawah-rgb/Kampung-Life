@@ -86,6 +86,7 @@ func _draw() -> void:
 		_draw_building(b)
 
 	_draw_player_constructions()
+	_draw_farm_crops()
 
 	# Detail pagar sawah
 	for i in range(8):
@@ -200,3 +201,33 @@ func _draw_player_constructions() -> void:
 				p+Vector2(28,-8),p+Vector2(0,7),
 				p+Vector2(0,36),p+Vector2(28,21)
 			]),col.darkened(0.35))
+
+func _draw_farm_crops() -> void:
+	if not is_instance_valid(game_state):
+		return
+
+	var plots: Dictionary = game_state.world_flags.get("farm_plots", {})
+	for plot in KLFarmSystem.PLOTS:
+		var crop: Dictionary = plots.get(plot.id, {})
+		if crop.is_empty():
+			continue
+
+		var p := iso(plot.position)
+		var elapsed := game_state.day * 1440 + game_state.hour * 60 + game_state.minute - int(crop.get("planted_at", 0))
+		var growth := clampf(float(elapsed) / 360.0, 0.1, 1.0)
+		var height := 8.0 + growth * 24.0
+
+		for i in range(5):
+			var x := p.x - 25 + i * 12
+			draw_line(
+				Vector2(x,p.y),
+				Vector2(x-3,p.y-height),
+				Color("#477b3c"),
+				3.0
+			)
+			draw_line(
+				Vector2(x-3,p.y-height),
+				Vector2(x+5,p.y-height-5),
+				Color("#a6c75d"),
+				3.0
+			)
