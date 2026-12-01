@@ -16,6 +16,7 @@ func _ready() -> void:
 	open.position = Vector2(390, 350)
 	open.custom_minimum_size = Vector2(115, 48)
 	add_child(open)
+    open.visible = false
 	open.pressed.connect(toggle)
 
 	panel = PanelContainer.new()
@@ -74,6 +75,7 @@ func refresh() -> void:
 			refresh()
 		)
 		list.add_child(button)
+    button.visible = false
 
 	var upgrade := Button.new()
 	upgrade.text = "UPGRADE RUMAH"
@@ -103,3 +105,4 @@ func refresh() -> void:
 			refresh()
 		)
 		list.add_child(button)
+    button.visible = false
