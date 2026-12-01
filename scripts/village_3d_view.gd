@@ -1,0 +1,421 @@
+extends Node3D
+class_name KLVillage3DView
+
+const GRID_SCALE := 1.45
+var camera: Camera3D
+var avatar: Node3D
+var avatar_body: MeshInstance3D
+var world_root: Node3D
+
+func _ready() -> void:
+	_build_world()
+	_build_camera()
+	_build_avatar()
+
+func _mat(hex: String, roughness: float = 0.86, metallic: float = 0.0) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color.html(hex)
+	m.roughness = roughness
+	m.metallic = metallic
+	return m
+
+func _box(parent: Node3D, label: String, pos: Vector3, size: Vector3, material: Material, rot: Vector3 = Vector3.ZERO) -> MeshInstance3D:
+	var node := MeshInstance3D.new()
+	node.name = label
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	node.mesh = mesh
+	node.position = pos
+	node.rotation_degrees = rot
+	node.material_override = material
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	parent.add_child(node)
+	return node
+
+func _sphere(parent: Node3D, label: String, pos: Vector3, radius: float, material: Material) -> MeshInstance3D:
+	var node := MeshInstance3D.new()
+	node.name = label
+	var mesh := SphereMesh.new()
+	mesh.radius = radius
+	mesh.height = radius * 2.0
+	node.mesh = mesh
+	node.position = pos
+	node.material_override = material
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	parent.add_child(node)
+	return node
+
+func _cylinder(parent: Node3D, label: String, pos: Vector3, radius: float, height: float, material: Material, rot: Vector3 = Vector3.ZERO) -> MeshInstance3D:
+	var node := MeshInstance3D.new()
+	node.name = label
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = radius
+	mesh.bottom_radius = radius
+	mesh.height = height
+	mesh.radial_segments = 16
+	node.mesh = mesh
+	node.position = pos
+	node.rotation_degrees = rot
+	node.material_override = material
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	parent.add_child(node)
+	return node
+
+func _build_world() -> void:
+	world_root = Node3D.new()
+	world_root.name = "Sukamaju3D"
+	add_child(world_root)
+
+	var grass := _mat("#789b5b")
+	var grass_light := _mat("#88a967")
+	var asphalt := _mat("#343d3c", 0.98)
+	var concrete := _mat("#c7b99e")
+	var pale_concrete := _mat("#dfd3b9")
+	var brick := _mat("#ad7049")
+	var wood := _mat("#75503a")
+	var dark_wood := _mat("#493729")
+	var terracotta := _mat("#a84f35")
+	var roof_light := _mat("#c36a43")
+	var leaf := _mat("#42784a")
+	var leaf_light := _mat("#679b54")
+	var metal := _mat("#344d48", 0.42, 0.5)
+	var glass := _mat("#8ebdc0", 0.22, 0.12)
+	var white := _mat("#eee7d5")
+
+	_box(world_root, "Village ground", Vector3(0,-0.34,0), Vector3(58,0.55,58), grass)
+	# Low-contrast grass patches add texture without visual noise.
+	for i in range(48):
+		var x := float((i * 17) % 43) - 21.0
+		var z := float((i * 29) % 43) - 21.0
+		_box(world_root, "Grass patch %02d" % i, Vector3(x,-0.045,z), Vector3(1.7,0.025,1.15), grass_light, Vector3(0, float(i*13 % 180), 0))
+
+	# Main road, sidewalks, curb stones and pedestrian crossing.
+	_box(world_root, "Main village asphalt", Vector3(0,-0.015,-1.7), Vector3(52,0.12,5.6), asphalt)
+	_box(world_root, "North sidewalk", Vector3(0,0.04,1.55), Vector3(52,0.18,1.05), pale_concrete)
+	_box(world_root, "South sidewalk", Vector3(0,0.04,-4.85), Vector3(52,0.18,1.05), pale_concrete)
+	_box(world_root, "North curb", Vector3(0,0.09,0.98), Vector3(52,0.25,0.18), white)
+	_box(world_root, "South curb", Vector3(0,0.09,-4.23), Vector3(52,0.25,0.18), white)
+	for i in range(8):
+		_box(world_root, "Road lane dash %d" % i, Vector3(-17.5+i*5.0,0.055,-1.7), Vector3(2.5,0.025,0.12), white)
+	for i in range(5):
+		_box(world_root, "Crosswalk stripe %d" % i, Vector3(12,0.06,-3.1+i*0.68), Vector3(3.0,0.03,0.38), white)
+
+	# Side lane into the residential block.
+	_box(world_root, "Lane to houses", Vector3(2.2,0.0,6.0), Vector3(4.0,0.10,15.0), concrete)
+	_box(world_root, "Lane to market", Vector3(-7.0,0.0,1.0), Vector3(8.0,0.10,3.4), concrete)
+	_box(world_root, "Lane to mill", Vector3(-1.0,0.0,-9.0), Vector3(3.5,0.10,12.0), concrete)
+
+	_build_warung(Vector3(7.0,0,3.3))
+	_build_house(Vector3(1.8,0,9.0))
+	_build_market(Vector3(-8.0,0,2.0))
+	_build_workshop(Vector3(13.0,0,-5.0))
+	_build_school(Vector3(-13.0,0,8.0))
+	_build_mosque(Vector3(16.0,0,9.0))
+	_build_mill(Vector3(-1.0,0,-12.0))
+
+	# Gate, boundary fence and planted sidewalk beds.
+	_build_gate(Vector3(-2.0,0,2.4))
+	for x in range(-18, 22, 3):
+		if x > -4 and x < 5:
+			continue
+		_box(world_root, "Fence planter %d" % x, Vector3(x,0.26,5.9), Vector3(2.6,0.52,1.0), _mat("#766d5d"))
+		_add_shrub(Vector3(x,0.55,5.9), leaf, leaf_light)
+	for i in range(13):
+		var x := -18.0 + i*3.0
+		_cylinder(world_root, "Fence post %d" % i, Vector3(x,1.0,11.7), 0.12, 2.0, white)
+		_box(world_root, "Fence rail %d" % i, Vector3(x,1.55,11.7), Vector3(2.9,0.10,0.12), metal)
+
+	# Roadside trees and smaller ornamental plants.
+	for p in [Vector2(-19,-8),Vector2(-16,-12),Vector2(-11,-13),Vector2(18,-10),Vector2(20,-2),Vector2(19,4),Vector2(-20,5),Vector2(-18,13),Vector2(11,14),Vector2(5,14)]:
+		_add_tree(_grid(p))
+	for i in range(18):
+		var p := Vector3(-19.0 + float((i*7)%38),0.0, -7.0 + float((i*11)%19))
+		if abs(p.x-7.0) < 5.0 and abs(p.z-3.3) < 4.0:
+			continue
+		_add_shrub(p, leaf, leaf_light)
+
+	_build_car(Vector3(-5.0,0,-2.2))
+	_add_npc(Vector3(-3.0,0,2.0), "#315a70", "#514336")
+	_add_npc(Vector3(10.5,0,7.0), "#d2a14f", "#46513d")
+	_add_npc(Vector3(-10.0,0,5.0), "#668c9c", "#514336")
+
+func _build_camera() -> void:
+	var environment := WorldEnvironment.new()
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color("#8da77c")
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color("#d3dfc4")
+	env.ambient_light_energy = 0.72
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	environment.environment = env
+	add_child(environment)
+
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-48,-32,0)
+	sun.light_color = Color("#fff0d8")
+	sun.light_energy = 1.15
+	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 55.0
+	add_child(sun)
+
+	camera = Camera3D.new()
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.size = 31.0
+	camera.position = Vector3(23,25,23)
+	camera.current = true
+	add_child(camera)
+	camera.look_at(Vector3(0,0,1), Vector3.UP)
+
+func _grid(p: Vector2) -> Vector3:
+	return Vector3(p.x*GRID_SCALE,0,p.y*GRID_SCALE)
+
+func _build_warung(origin: Vector3) -> void:
+	var g := Node3D.new()
+	g.name = "Warung Makan"
+	g.position = origin
+	world_root.add_child(g)
+	var wall := _mat("#bd8052")
+	var wood := _mat("#70462f")
+	var trim := _mat("#493329")
+	var tile := _mat("#a94f35")
+	var tile_hi := _mat("#c16b43")
+	var cream := _mat("#ead7b4")
+	var glass := _mat("#8cc2c7",0.2,0.12)
+	var metal := _mat("#58615a",0.42,0.45)
+
+	_box(g,"Warung tiled floor",Vector3(0,0.08,0),Vector3(9.0,0.16,6.6),cream)
+	_box(g,"Back wall",Vector3(0,1.65,-2.65),Vector3(8.7,3.2,0.25),wall)
+	_box(g,"Left wall",Vector3(-4.25,1.55,0),Vector3(0.25,3.0,5.5),wall)
+	_box(g,"Right wall",Vector3(4.25,1.55,-0.4),Vector3(0.25,3.0,4.6),wall)
+	# Wooden posts and open storefront.
+	for x in [-4.1,-1.4,1.4,4.1]:
+		_box(g,"Wood support",Vector3(x,1.7,0.5),Vector3(0.18,3.35,0.18),wood)
+	_box(g,"Front beam",Vector3(0,3.1,0.5),Vector3(8.6,0.22,0.22),wood)
+	# Two roof planes with repeated tile courses.
+	_box(g,"Roof left slope",Vector3(0,3.55,-1.5),Vector3(9.6,0.22,3.55),tile,Vector3(24,0,0))
+	_box(g,"Roof right slope",Vector3(0,3.55,1.0),Vector3(9.6,0.22,3.55),tile_hi,Vector3(-24,0,0))
+	for row in range(5):
+		var z := -2.8 + row*0.92
+		var y := 4.15 - abs(z+0.8)*0.36
+		for col in range(18):
+			var x := -4.5 + col*0.53
+			_box(g,"Roof tile %d %d" % [row,col],Vector3(x,y,z),Vector3(0.47,0.07,0.34),tile_hi if (row+col)%3==0 else tile)
+	# Counter, display racks, jars and colorful packets.
+	_box(g,"Service counter",Vector3(0,0.72,1.65),Vector3(5.9,1.2,0.72),wood)
+	_box(g,"Counter top",Vector3(0,1.37,1.65),Vector3(6.05,0.12,0.82),cream)
+	for shelf_y in [1.5,2.25]:
+		_box(g,"Back shelf",Vector3(0,shelf_y,-2.43),Vector3(7.2,0.12,0.42),wood)
+	for row in range(2):
+		for col in range(12):
+			var x := -3.1 + col*0.56
+			var y := 1.83 + row*0.72
+			var package_color := ["#d9a23c","#a94f37","#5c8c62","#d4c18b","#5e88a0"][(col+row*2)%5]
+			_box(g,"Snack pack",Vector3(x,y,-2.16),Vector3(0.28,0.42,0.24),_mat(package_color))
+	# Beverage fridge and glass door.
+	_box(g,"Cold drink fridge",Vector3(-3.25,1.35,0.05),Vector3(1.25,2.55,0.95),_mat("#b82e27"))
+	_box(g,"Fridge glass",Vector3(-3.25,1.38,0.55),Vector3(0.95,2.25,0.04),glass)
+	for row in range(4):
+		for col in range(2):
+			_box(g,"Drink bottle",Vector3(-3.52+col*0.48,0.56+row*0.46,0.60),Vector3(0.22,0.32,0.09),_mat(["#e1b448","#4f9db5","#b84b38","#75a75e"][(row+col)%4]))
+	# Hanging bulbs give the frontage a lived-in feel.
+	for x in [-2.7,0,2.7]:
+		_cylinder(g,"Pendant cord",Vector3(x,2.78,0.62),0.025,0.45,metal)
+		_sphere(g,"Warm lamp",Vector3(x,2.51,0.62),0.12,_mat("#ffd98a",0.3))
+	# Sign on the road-facing front.
+	var sign := Label3D.new()
+	sign.text = "WARUNG"
+	sign.font_size = 54
+	sign.pixel_size = 0.006
+	sign.position = Vector3(-2.7,2.65,0.68)
+	sign.rotation_degrees = Vector3(0,180,0)
+	sign.modulate = Color("#fff2d8")
+	g.add_child(sign)
+
+func _build_house(origin: Vector3) -> void:
+	var g := Node3D.new()
+	g.name = "Rumah warga"
+	g.position = origin
+	world_root.add_child(g)
+	_box(g,"House floor",Vector3.ZERO,Vector3(6.2,0.16,5.4),_mat("#d8c5a5"))
+	_box(g,"House wall",Vector3(0,1.35,-1.55),Vector3(5.8,2.7,0.22),_mat("#e6d5b5"))
+	_box(g,"House side",Vector3(-2.85,1.25,0),Vector3(0.2,2.5,3.2),_mat("#d8b98f"))
+	_box(g,"Door",Vector3(0.9,0.9,-1.40),Vector3(1.0,1.8,0.12),_mat("#754b32"))
+	_box(g,"Window",Vector3(-1.45,1.45,-1.40),Vector3(1.0,0.8,0.08),_mat("#8ab8bc",0.2))
+	_box(g,"Roof",Vector3(0,3.0,-0.2),Vector3(7.0,0.28,6.4),_mat("#a84e39"),Vector3(0,0,0))
+	for i in range(7):
+		_box(g,"Roof ridge detail",Vector3(-2.8+i*0.9,3.17,-0.2),Vector3(0.12,0.12,6.1),_mat("#c26b46"))
+	_box(g,"Veranda",Vector3(0,0.18,2.7),Vector3(6.2,0.25,1.1),_mat("#c5b392"))
+
+func _build_market(origin: Vector3) -> void:
+	var g := Node3D.new()
+	g.name = "Pasar Desa"
+	g.position = origin
+	world_root.add_child(g)
+	_box(g,"Market floor",Vector3(0,0.08,0),Vector3(9,0.16,6),_mat("#cdbb9b"))
+	_box(g,"Market rear",Vector3(0,1.45,-2.2),Vector3(8.7,2.8,0.2),_mat("#dbc89d"))
+	_box(g,"Market awning",Vector3(0,2.9,0.0),Vector3(9.4,0.25,5.4),_mat("#728e62"),Vector3(8,0,0))
+	for x in [-3.8,-1.3,1.3,3.8]:
+		_cylinder(g,"Market post",Vector3(x,1.45,1.8),0.09,2.8,_mat("#62452e"))
+	for stall in range(3):
+		var x := -2.8 + stall*2.8
+		_box(g,"Produce table",Vector3(x,0.75,0.7),Vector3(2.1,0.12,1.0),_mat("#765139"))
+		for n in range(5):
+			_sphere(g,"Produce",Vector3(x-0.75+n*0.36,1.05,0.68),0.16,_mat(["#d3aa43","#b74e36","#63944e"][(n+stall)%3]))
+
+func _build_workshop(origin: Vector3) -> void:
+	var g := Node3D.new()
+	g.name = "Bengkel"
+	g.position = origin
+	world_root.add_child(g)
+	_box(g,"Workshop floor",Vector3.ZERO,Vector3(7,0.14,5.6),_mat("#b6b8ae"))
+	_box(g,"Workshop back",Vector3(0,1.7,-2.6),Vector3(6.8,3.2,0.18),_mat("#8c9da0"))
+	_box(g,"Workshop roof",Vector3(0,3.35,0),Vector3(7.5,0.22,6.2),_mat("#596f78"))
+	_box(g,"Tool cabinet",Vector3(-2.2,0.9,-1.8),Vector3(1.0,1.7,0.5),_mat("#c05b3d"))
+	_box(g,"Work bench",Vector3(1.6,0.8,-1.5),Vector3(2.3,1.2,0.75),_mat("#70513b"))
+
+func _build_school(origin: Vector3) -> void:
+	var g := Node3D.new()
+	g.name = "SD Negeri Sukamaju"
+	g.position = origin
+	world_root.add_child(g)
+	_box(g,"School courtyard",Vector3(0,0.05,0),Vector3(9,0.1,7),_mat("#d5c8ad"))
+	_box(g,"School wall",Vector3(0,1.9,-2.7),Vector3(9,3.8,0.25),_mat("#eee3c9"))
+	_box(g,"School front",Vector3(0,2.8,-2.5),Vector3(9.2,0.65,0.4),_mat("#d8a64f"))
+	for x in [-3.0,0.0,3.0]:
+		_box(g,"School window",Vector3(x,2.0,-2.52),Vector3(1.4,1.3,0.08),_mat("#80b5bc",0.22))
+	_box(g,"School door",Vector3(0.0,1.1,-2.46),Vector3(1.3,2.1,0.1),_mat("#78533a"))
+	_add_sign(g,Vector3(0,3.3,-2.24),"SD NEGERI SUKAMAJU")
+
+func _build_mosque(origin: Vector3) -> void:
+	var g := Node3D.new()
+	g.name = "Masjid Al-Ikhlas"
+	g.position = origin
+	world_root.add_child(g)
+	_box(g,"Mosque base",Vector3(0,0.12,0),Vector3(7.0,0.25,6.5),_mat("#e5d9bf"))
+	_box(g,"Mosque body",Vector3(0,1.8,-0.4),Vector3(6.2,3.4,5.5),_mat("#e8e1ce"))
+	_box(g,"Mosque entrance",Vector3(0,1.1,2.45),Vector3(1.7,2.2,0.16),_mat("#47745f"))
+	_box(g,"Mosque roof",Vector3(0,3.65,-0.4),Vector3(7.2,0.3,6.5),_mat("#35775b"))
+	_cylinder(g,"Dome base",Vector3(0,4.2,-0.4),1.35,0.85,_mat("#c5a34c"))
+	_sphere(g,"Dome",Vector3(0,4.8,-0.4),1.15,_mat("#d7b866"))
+	_cylinder(g,"Minaret",Vector3(2.5,3.1,-2.6),0.27,5.5,_mat("#e8dfca"))
+	_box(g,"Minaret cap",Vector3(2.5,5.95,-2.6),Vector3(0.75,0.28,0.75),_mat("#35775b"))
+	_add_sign(g,Vector3(0,3.1,2.65),"MASJID AL-IKHLAS")
+
+func _build_mill(origin: Vector3) -> void:
+	var g := Node3D.new()
+	g.name = "Penggilingan"
+	g.position = origin
+	world_root.add_child(g)
+	_box(g,"Mill floor",Vector3.ZERO,Vector3(7,0.14,6),_mat("#bcae91"))
+	_box(g,"Mill building",Vector3(0,1.65,-1.8),Vector3(6.5,3.2,2.4),_mat("#b89c73"))
+	_box(g,"Mill roof",Vector3(0,3.35,-1.8),Vector3(7.0,0.22,3.0),_mat("#795d44"))
+	_box(g,"Mill door",Vector3(0,1.1,-0.52),Vector3(1.3,2.0,0.1),_mat("#674831"))
+
+func _build_gate(origin: Vector3) -> void:
+	var g := Node3D.new()
+	g.name = "Village gate"
+	g.position = origin
+	world_root.add_child(g)
+	for x in [-2.8,2.8]:
+		_box(g,"Gate pillar",Vector3(x,1.7,0),Vector3(0.85,3.4,0.85),_mat("#e5dcc9"))
+		_box(g,"Pillar cap",Vector3(x,3.48,0),Vector3(1.15,0.18,1.15),_mat("#b7a58a"))
+	for x in range(-2,3):
+		_box(g,"Gate bar",Vector3(x*0.75,1.2,0.08),Vector3(0.12,2.4,0.12),_mat("#315e50",0.4,0.5))
+	_box(g,"Gate top rail",Vector3(0,2.35,0.08),Vector3(4.0,0.14,0.14),_mat("#315e50",0.4,0.5))
+
+func _add_sign(parent: Node3D, pos: Vector3, text_value: String) -> void:
+	var label := Label3D.new()
+	label.text = text_value
+	label.font_size = 32
+	label.pixel_size = 0.006
+	label.position = pos
+	label.modulate = Color("#fff1d2")
+	parent.add_child(label)
+
+func _add_tree(pos: Vector3) -> void:
+	var g := Node3D.new()
+	g.position = pos
+	world_root.add_child(g)
+	_cylinder(g,"Tree trunk",Vector3(0,1.15,0),0.19,2.3,_mat("#725239"))
+	_sphere(g,"Tree canopy",Vector3(0,2.7,0),1.05,_mat("#427849"))
+	_sphere(g,"Tree canopy light",Vector3(-0.55,2.85,0.12),0.62,_mat("#5e9350"))
+	_sphere(g,"Tree canopy shade",Vector3(0.55,2.55,-0.15),0.7,_mat("#356b41"))
+
+func _add_shrub(pos: Vector3, leaf: Material, leaf_light: Material) -> void:
+	var g := Node3D.new()
+	g.position = pos
+	world_root.add_child(g)
+	_box(g,"Planter",Vector3(0,0.22,0),Vector3(1.55,0.45,1.0),_mat("#716f5d"))
+	_sphere(g,"Shrub center",Vector3(0,0.85,0),0.48,leaf)
+	_sphere(g,"Shrub left",Vector3(-0.36,0.72,0.12),0.38,leaf_light)
+	_sphere(g,"Shrub right",Vector3(0.34,0.75,-0.12),0.39,leaf)
+
+func _build_car(origin: Vector3) -> void:
+	var g := Node3D.new()
+	g.name = "Village minivan"
+	g.position = origin
+	g.rotation_degrees.y = -12
+	world_root.add_child(g)
+	var body := _mat("#c9c0aa",0.45)
+	var glass := _mat("#344e54",0.18,0.18)
+	var rubber := _mat("#202322",0.98)
+	_box(g,"Car chassis",Vector3(0,0.72,0),Vector3(4.8,0.72,2.15),body)
+	_box(g,"Car cabin",Vector3(-0.25,1.42,-0.05),Vector3(2.9,0.95,1.92),body,Vector3(0,0,-3))
+	_box(g,"Front windscreen",Vector3(1.22,1.5,-0.05),Vector3(0.04,0.7,1.72),glass,Vector3(0,0,-15))
+	_box(g,"Rear window",Vector3(-1.65,1.5,-0.05),Vector3(0.04,0.62,1.65),glass,Vector3(0,0,15))
+	for x in [-1.55,1.55]:
+		for z in [-1.05,1.05]:
+			_cylinder(g,"Car wheel",Vector3(x,0.42,z),0.48,0.24,rubber,Vector3(90,0,0))
+			_cylinder(g,"Wheel hub",Vector3(x,0.42,z*1.03),0.22,0.25,_mat("#9da5a0",0.34,0.65),Vector3(90,0,0))
+	for z in [-0.72,0.72]:
+		_box(g,"Head lamp",Vector3(2.42,0.8,z),Vector3(0.06,0.22,0.42),_mat("#f5e6bd",0.25))
+		_box(g,"Tail lamp",Vector3(-2.42,0.85,z),Vector3(0.06,0.3,0.36),_mat("#a84435"))
+
+func _add_npc(pos: Vector3, shirt_color: String, pants_color: String) -> Node3D:
+	var g := _make_character(shirt_color,pants_color)
+	g.position = pos
+	world_root.add_child(g)
+	return g
+
+func _make_character(shirt_color: String, pants_color: String) -> Node3D:
+	var g := Node3D.new()
+	var skin := _mat("#c88f6b")
+	var shirt := _mat(shirt_color)
+	var pants := _mat(pants_color)
+	var hair := _mat("#302a25")
+	var torso := MeshInstance3D.new()
+	var torso_mesh := CapsuleMesh.new()
+	torso_mesh.radius = 0.29
+	torso_mesh.height = 1.0
+	torso.mesh = torso_mesh
+	torso.position = Vector3(0,1.15,0)
+	torso.material_override = shirt
+	g.add_child(torso)
+	var head := MeshInstance3D.new()
+	var head_mesh := SphereMesh.new()
+	head_mesh.radius = 0.23
+	head_mesh.height = 0.46
+	head.mesh = head_mesh
+	head.position = Vector3(0,1.92,0)
+	head.material_override = skin
+	g.add_child(head)
+	_sphere(g,"Hair",Vector3(0,2.09,-0.035),0.23,hair)
+	for x in [-0.16,0.16]:
+		_cylinder(g,"Leg",Vector3(x,0.48,0),0.105,0.68,pants)
+		_cylinder(g,"Shoe",Vector3(x,0.12,0.08),0.11,0.22,_mat("#302f2b"))
+		_cylinder(g,"Arm",Vector3(x*2.3,1.18,0),0.075,0.72,skin,Vector3(0,0,12.0 if x < 0 else -12.0))
+	return g
+
+func _build_avatar() -> void:
+	avatar = _make_character("#9d4434","#4a463d")
+	avatar.name = "Player avatar"
+	world_root.add_child(avatar)
+
+func set_player_screen_position(screen_pos: Vector2) -> void:
+	# Convert the existing 2D isometric simulation coordinates back to the village grid.
+	var gx := screen_pos.x / 72.0 + screen_pos.y / 36.0
+	var gy := -screen_pos.x / 72.0 + screen_pos.y / 36.0
+	var target := Vector3(gx*GRID_SCALE,0,gy*GRID_SCALE)
+	if is_instance_valid(avatar):
+		avatar.position = avatar.position.lerp(target,0.24)
