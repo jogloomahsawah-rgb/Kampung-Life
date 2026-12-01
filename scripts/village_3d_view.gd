@@ -19,6 +19,32 @@ func _mat(hex: String, roughness: float = 0.86, metallic: float = 0.0) -> Standa
 	m.metallic = metallic
 	return m
 
+func _surface_mat(hex: String, roughness: float, seed: int, contrast: float = 0.10) -> StandardMaterial3D:
+	var material := _mat(hex, roughness)
+	var base := Color.html(hex)
+	var noise := FastNoiseLite.new()
+	noise.seed = seed
+	noise.frequency = 0.075
+	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
+	var image := Image.create(128, 128, false, Image.FORMAT_RGBA8)
+	for y in range(128):
+		for x in range(128):
+			var n := noise.get_noise_2d(float(x), float(y))
+			var variation := 1.0 + n * contrast
+			var grain := 0.97 + float((x * 17 + y * 31 + seed) % 7) * 0.009
+			var color := Color(
+				clampf(base.r * variation * grain, 0.0, 1.0),
+				clampf(base.g * variation * grain, 0.0, 1.0),
+				clampf(base.b * variation * grain, 0.0, 1.0),
+				1.0
+			)
+			image.set_pixel(x, y, color)
+	var texture := ImageTexture.create_from_image(image)
+	material.albedo_texture = texture
+	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	material.uv1_scale = Vector3(5.0, 5.0, 1.0)
+	return material
+
 func _box(parent: Node3D, label: String, pos: Vector3, size: Vector3, material: Material, rot: Vector3 = Vector3.ZERO) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
 	node.name = label
@@ -66,13 +92,13 @@ func _build_world() -> void:
 	world_root.name = "Sukamaju3D"
 	add_child(world_root)
 
-	var grass := _mat("#789b5b")
-	var grass_light := _mat("#88a967")
-	var asphalt := _mat("#343d3c", 0.98)
-	var concrete := _mat("#c7b99e")
-	var pale_concrete := _mat("#dfd3b9")
-	var brick := _mat("#ad7049")
-	var wood := _mat("#75503a")
+	var grass := _surface_mat("#789b5b", 1.0, 11, 0.18)
+	var grass_light := _surface_mat("#88a967", 1.0, 17, 0.12)
+	var asphalt := _surface_mat("#343d3c", 0.98, 23, 0.12)
+	var concrete := _surface_mat("#c7b99e", 0.96, 29, 0.08)
+	var pale_concrete := _surface_mat("#dfd3b9", 0.96, 31, 0.07)
+	var brick := _surface_mat("#ad7049", 0.94, 37, 0.11)
+	var wood := _surface_mat("#75503a", 0.9, 41, 0.09)
 	var dark_wood := _mat("#493729")
 	var terracotta := _mat("#a84f35")
 	var roof_light := _mat("#c36a43")
