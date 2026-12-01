@@ -209,6 +209,9 @@ func _setup_3d_view() -> void:
 
 	world_viewport = SubViewport.new()
 	world_viewport.size = Vector2i(1280, 720)
+	world_viewport.own_world_3d = true
+	world_viewport.world_3d = World3D.new()
+	world_viewport.transparent_bg = false
 	world_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	world_viewport.gui_disable_input = true
 	world_view_container.add_child(world_viewport)
@@ -216,6 +219,7 @@ func _setup_3d_view() -> void:
 	world_3d_view = Node3D.new()
 	world_3d_view.set_script(load("res://scripts/village_3d_view.gd"))
 	world_viewport.add_child(world_3d_view)
+	world_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 
 func _build_hud() -> void:
 	controls_layer = CanvasLayer.new()
@@ -416,6 +420,14 @@ func _build_hud() -> void:
 	_add_action(actions,"BUKA TOKO",_open_shop)
 	_add_action(actions,"MISI HARIAN",_show_quests)
 	_add_action(actions,"SIMPAN PROGRES",_save_local)
+	_add_action(actions,"KARIER",func(): career_ui.toggle())
+	_add_action(actions,"TRANSPORTASI",func(): transport_ui.toggle())
+	_add_action(actions,"RUMAH & PROPERTI",func(): housing_ui.toggle())
+	_add_action(actions,"KONSTRUKSI",func(): construction_ui.toggle())
+	_add_action(actions,"PERTANIAN",func(): farm_ui.toggle())
+	_add_action(actions,"PETERNAKAN",func(): livestock_ui.toggle())
+	_add_action(actions,"LAPORAN WARUNG",func(): customer_ui.toggle())
+	_add_action(actions,"KELOLA USAHA",func(): expansion_ui._toggle())
 	_refresh_hud()
 
 func _toggle_action_menu() -> void:
