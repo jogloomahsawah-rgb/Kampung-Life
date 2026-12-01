@@ -32,6 +32,8 @@ var transport_system: KLTransportSystem
 var transport_ui: KLTransportUI
 var housing_system: KLHousingSystem
 var housing_ui: KLHousingUI
+var construction_system: KLConstructionSystem
+var construction_ui: KLConstructionUI
 var action_panel: VBoxContainer
 var npc_labels: Array[Dictionary] = []
 
@@ -67,6 +69,7 @@ func _ready() -> void:
 	firebase.id_token = state.id_token
 	firebase.user_id = state.uid
 	state.load_local()
+	village_world.setup(state)
 	career_system = KLCareerSystem.new()
 	career_system.name = "CareerSystem"
 	career_system.setup(state)
@@ -111,6 +114,14 @@ func _ready() -> void:
 	transport_ui.name = "TransportUI"
 	transport_ui.setup(transport_system)
 	add_child(transport_ui)
+	construction_system = KLConstructionSystem.new()
+	construction_system.name = "ConstructionSystem"
+	construction_system.setup(state, village_world)
+	add_child(construction_system)
+	construction_ui = KLConstructionUI.new()
+	construction_ui.name = "ConstructionUI"
+	construction_ui.setup(construction_system)
+	add_child(construction_ui)
 	_build_hud()
 	mobile_controls = KLMobileControls.new()
 	mobile_controls.interact_callback = _interact
@@ -189,21 +200,6 @@ func _process(delta: float) -> void:
 		clock_tick = 0
 		_advance_time()
 	_refresh_nearby()
-
-func _draw() -> void:
-	for x in range(-20,21):
-		for y in range(-16,17):
-			var p := _iso(Vector2(x,y))
-			var c := Color("#8dbb75") if (x+y)%5 else Color("#80ad6b")
-			if abs(x) < 2 or abs(y) < 2: c = Color("#b8a98c")
-			if x < -11 and y < -4: c = Color("#70a99a")
-			var diamond := PackedVector2Array([p+Vector2(0,-18),p+Vector2(36,0),p+Vector2(0,18),p+Vector2(-36,0)])
-			draw_colored_polygon(diamond,c)
-			draw_polyline(diamond+[diamond[0]],Color(0.1,0.2,0.1,0.10),1)
-	for name in points:
-		_draw_building(points[name],name)
-	for g in [Vector2(-7,-6),Vector2(-9,-2),Vector2(9,-5),Vector2(10,6),Vector2(-6,8),Vector2(4,-8)]:
-		_draw_tree(g)
 
 func _iso(g: Vector2) -> Vector2:
 	return Vector2((g.x-g.y)*TILE_W*0.5,(g.x+g.y)*TILE_H*0.5)
