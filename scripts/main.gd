@@ -14,6 +14,7 @@ var hud: Label
 var toast_label: Label
 var nearby := "Jalan Desa"
 var clock_tick := 0.0
+var autosave_elapsed := 0.0
 var controls_layer: CanvasLayer
 var mobile_controls: KLMobileControls
 var village_world: KLVillageWorld
@@ -220,9 +221,20 @@ func _build_hud() -> void:
 	_add_action(actions,"SIMPAN PROGRESS",_save_local)
 
 func _add_action(parent: GridContainer, label: String, callback: Callable) -> void:
+	if state.uid.is_empty() and (label == "SIMPAN CLOUD" or label == "MUAT CLOUD"):
+		return
 	var b := Button.new(); b.text = label; b.custom_minimum_size = Vector2(155,44); b.pressed.connect(callback); parent.add_child(b)
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_PREDELETE:
+		if is_instance_valid(state):
+			state.save_local()
+
 func _process(delta: float) -> void:
+	autosave_elapsed += delta
+	if autosave_elapsed >= 30.0:
+		autosave_elapsed = 0.0
+		state.save_local()
 	var direction := Vector2.ZERO
 	if mobile_controls and mobile_controls.move_vector.length() > 0.12:
 		direction = mobile_controls.move_vector
