@@ -33,17 +33,22 @@ func _empty_report() -> Dictionary:
 		"profit": 0
 	}
 
+func _expansion():
+	return get_parent().get_node_or_null("BusinessExpansionSystem")
+
 func update_time() -> void:
 	var current := _absolute_hour()
 	var last := int(state.world_flags.get("business_last_hour", current))
 	if current <= last:
 		return
 
-	for hour_stamp in range(last + 1, current + 1):
-		var hour := posmod(hour_stamp, 24)
-		var day_number := int(floor(float(hour_stamp) / 24.0))
+	for stamp in range(last + 1, current + 1):
+		var hour := posmod(stamp, 24)
+		var day_number := int(floor(float(stamp) / 24.0))
+
 		if hour >= 7 and hour <= 21:
 			_process_customer_hour(hour)
+
 		if hour == 22:
 			_close_business_day(day_number)
 
@@ -64,10 +69,18 @@ func _process_customer_hour(hour: int) -> void:
 	elif hour >= 17 and hour <= 19:
 		customers += randi_range(1, 2)
 
+	var expansion = _expansion()
+	if expansion != null:
+		customers = int(round(float(customers) * expansion.customer_multiplier()))
+
+	var served := 0
+	var sold := 0
+	var revenue_total := 0
 	var report: Dictionary = state.world_flags.get("business_daily_report", _empty_report())
 
 	for i in range(customers):
 		var available: Array[String] = []
+
 		for product in PRODUCTS:
 			if int(state.business_stock.get(product, 0)) > 0:
 				available.append(product)
@@ -77,19 +90,28 @@ func _process_customer_hour(hour: int) -> void:
 
 		var chosen: String = available[randi_range(0, available.size() - 1)]
 		var quantity := mini(int(state.business_stock.get(chosen, 0)), randi_range(1, 2))
-		var revenue := int(PRODUCTS[chosen]) * quantity
+
+		var multiplier := 1.0
+		if expansion != null:
+			multiplier = expansion.price_multiplier()
+
+		var revenue := int(round(float(PRODUCTS[chosen] * quantity) * multiplier))
 
 		state.business_stock[chosen] = int(state.business_stock[chosen]) - quantity
 		state.cash += revenue
-		report["customers"] = int(report.get("customers", 0)) + 1
-		report["items_sold"] = int(report.get("items_sold", 0)) + quantity
-		report["revenue"] = int(report.get("revenue", 0)) + revenue
+
+		served += 1
+		sold += quantity
+		revenue_total += revenue
+
+	report["customers"] = int(report.get("customers", 0)) + served
+	report["items_sold"] = int(report.get("items_sold", 0)) + sold
+	report["revenue"] = int(report.get("revenue", 0)) + revenue_total
 
 	state.world_flags["business_daily_report"] = report
-	if not state.businesses.is_empty():
-		state.businesses[0]["customers"] = int(state.businesses[0].get("customers", 0)) + customers
+	state.businesses[0]["customers"] = int(state.businesses[0].get("customers", 0)) + served
 
-	if customers > 0:
+	if served > 0:
 		state.changed.emit()
 
 func _close_business_day(day_number: int) -> void:
@@ -99,21 +121,27 @@ func _close_business_day(day_number: int) -> void:
 	var report: Dictionary = state.world_flags.get("business_daily_report", _empty_report())
 	var customers := int(report.get("customers", 0))
 	var revenue := int(report.get("revenue", 0))
-	var operating_cost := 10000 + customers * 1000
-	var profit := revenue - operating_cost
 
-	state.cash -= operating_cost
-	state.reputation += 1 if customers >= 8 and profit > 0 else 0
+	var operating_cost := 10000 + customers * 1000
+	var expansion = _expansion()
+	if expansion != null:
+		operating_cost += expansion.daily_staff_cost()
+
+	var profit := revenue - operating_cost
+	state.cash = maxi(0, state.cash - operating_cost)
+
+	if customers >= 8 and profit > 0:
+		state.reputation += 1
 
 	report["day"] = day_number
 	report["operating_cost"] = operating_cost
 	report["profit"] = profit
-	state.world_flags["business_daily_report"] = report
 
 	var history: Array = state.world_flags.get("business_history", [])
 	history.push_front(report.duplicate(true))
 	while history.size() > 14:
 		history.pop_back()
+
 	state.world_flags["business_history"] = history
 	state.world_flags["business_daily_report"] = _empty_report()
 
@@ -126,23 +154,23 @@ func get_report_text() -> String:
 
 	var report: Dictionary = state.world_flags.get("business_daily_report", _empty_report())
 	var history: Array = state.world_flags.get("business_history", [])
-	var stock_text := ""
 
+	var stock_text := ""
 	for product in PRODUCTS:
 		stock_text += "%s: %d\n" % [product, int(state.business_stock.get(product, 0))]
 
-	var text := "WARUNG KAMPUNG\n"
-	text += "Pelanggan hari ini: %d\n" % int(report.get("customers", 0))
-	text += "Barang terjual: %d\n" % int(report.get("items_sold", 0))
-	text += "Omzet sementara: Rp%d\n" % int(report.get("revenue", 0))
-	text += "Biaya operasional: Rp%d\n" % int(report.get("operating_cost", 0))
-	text += "Laba sementara: Rp%d\n\n" % (int(report.get("revenue", 0)) - int(report.get("operating_cost", 0)))
-	text += "STOK TERSEDIA\n" + stock_text
+	var result := "WARUNG KAMPUNG\n"
+	result += "Pelanggan hari ini: %d\n" % int(report.get("customers", 0))
+	result += "Barang terjual: %d\n" % int(report.get("items_sold", 0))
+	result += "Omzet: Rp%d\n" % int(report.get("revenue", 0))
+	result += "Biaya operasional: Rp%d\n" % int(report.get("operating_cost", 0))
+	result += "Laba sementara: Rp%d\n\n" % (int(report.get("revenue", 0)) - int(report.get("operating_cost", 0)))
+	result += "STOK TERSEDIA\n" + stock_text
 
 	if not history.is_empty():
 		var previous: Dictionary = history[0]
-		text += "\nLAPORAN HARI SEBELUMNYA\n"
-		text += "Hari %d • %d pelanggan\n" % [int(previous.get("day", 0)), int(previous.get("customers", 0))]
-		text += "Omzet Rp%d • Laba Rp%d" % [int(previous.get("revenue", 0)), int(previous.get("profit", 0))]
+		result += "\nLAPORAN TERAKHIR\n"
+		result += "Hari %d • %d pelanggan\n" % [int(previous.get("day", 0)), int(previous.get("customers", 0))]
+		result += "Omzet Rp%d • Laba Rp%d" % [int(previous.get("revenue", 0)), int(previous.get("profit", 0))]
 
-	return text
+	return result

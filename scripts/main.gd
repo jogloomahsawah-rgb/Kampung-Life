@@ -312,7 +312,7 @@ func _build_warung() -> void:
 	_toast(business.build_warung(state))
 
 func _run_business() -> void:
-	_toast(business.run_business_day(state))
+	_toast(customer_system.get_report_text())
 
 func _buy_asset() -> void:
 	var msg := properties.buy_property(state,"shop_lot")
