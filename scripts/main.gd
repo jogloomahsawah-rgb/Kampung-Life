@@ -26,6 +26,8 @@ var npc_interactions: KLNPCInteractions
 var shop_system: KLShopSystem
 var quest_system: KLQuestSystem
 var lifecycle: KLPlayerLifecycle
+var career_system: KLCareerSystem
+var career_ui: KLCareerUI
 var action_panel: VBoxContainer
 var npc_labels: Array[Dictionary] = []
 
@@ -61,6 +63,14 @@ func _ready() -> void:
 	firebase.id_token = state.id_token
 	firebase.user_id = state.uid
 	state.load_local()
+	career_system = KLCareerSystem.new()
+	career_system.name = "CareerSystem"
+	career_system.setup(state)
+	add_child(career_system)
+	career_ui = KLCareerUI.new()
+	career_ui.name = "CareerUI"
+	career_ui.setup(career_system)
+	add_child(career_ui)
 	shop_system = KLShopSystem.new()
 	shop_system.name = "ShopSystem"
 	shop_system.setup(state)
@@ -233,12 +243,10 @@ func _interact() -> void:
 		_: _toast("Dekati bangunan atau tekan tombol aksi.")
 
 func _work() -> void:
-	_toast(jobs.work_shift(state)); _refresh()
+	_toast(career_system.work_shift()); _refresh()
 
 func _apply_job() -> void:
-	var options := jobs.get_jobs()
-	var chosen: Dictionary = options[randi_range(0,options.size()-1)]
-	_toast(jobs.apply_job(state,str(chosen.id)) + " (Penempatan awal: %s)" % chosen.location)
+	_toast("Buka menu KARIER untuk memilih pekerjaan.")
 
 func _buy_stock() -> void:
 	_toast(economy.buy_stock(state,"Air Mineral",3) + " " + economy.buy_stock(state,"Sayur",2))
