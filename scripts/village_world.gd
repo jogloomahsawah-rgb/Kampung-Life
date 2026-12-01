@@ -34,8 +34,8 @@ func _draw() -> void:
 	draw_rect(Rect2(-5000,-5000,10000,10000), Color("#a9c58a"))
 
 	# Rumput berlapis dan petak-petak tanah
-	for x in range(-18,19):
-		for y in range(-18,19):
+	for x in range(-16,17):
+		for y in range(-16,17):
 			var p := iso(Vector2(x,y))
 			var tint := Color("#91b879") if (x+y)%2 == 0 else Color("#9abd80")
 			poly(diamond(p, TW*0.5, TH*0.5), tint)
