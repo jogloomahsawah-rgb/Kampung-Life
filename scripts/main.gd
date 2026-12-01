@@ -21,6 +21,8 @@ var village_life: KLVillageLife
 var day_cycle: KLDayCycle
 var needs_system: KLNeedsSystem
 var inventory_system: KLInventorySystem
+var dialogue_system: KLDialogueSystem
+var npc_interactions: KLNPCInteractions
 var shop_system: KLShopSystem
 var quest_system: KLQuestSystem
 var lifecycle: KLPlayerLifecycle
@@ -71,6 +73,13 @@ func _ready() -> void:
 	lifecycle.name = "PlayerLifecycle"
 	lifecycle.setup(state)
 	add_child(lifecycle)
+	dialogue_system = KLDialogueSystem.new()
+	dialogue_system.name = "DialogueSystem"
+	add_child(dialogue_system)
+	npc_interactions = KLNPCInteractions.new()
+	npc_interactions.name = "NPCInteractions"
+	npc_interactions.setup(state, dialogue_system)
+	add_child(npc_interactions)
 	_build_player()
 	_build_hud()
 	mobile_controls = KLMobileControls.new()
@@ -211,6 +220,7 @@ func _advance_time() -> void:
 	state.changed.emit()
 
 func _interact() -> void:
+	npc_interactions.interact(nearby)
 	match nearby:
 		"Rumah": _rest()
 		"Pasar Desa": _buy_stock()

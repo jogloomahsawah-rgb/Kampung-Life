@@ -141,3 +141,11 @@ func _draw_building(b: Dictionary) -> void:
 	# Papan nama
 	draw_rect(Rect2(p.x-39,p.y-77,78,17), Color("#f0dfbd"))
 	draw_string(ThemeDB.fallback_font, Vector2(p.x-34,p.y-65), b.name, HORIZONTAL_ALIGNMENT_LEFT, 70, 9, Color("#514333"))
+
+
+func draw_ellipse(center: Vector2, radius: Vector2, color: Color) -> void:
+	var points := PackedVector2Array()
+	for i in range(17):
+		var angle := TAU * float(i) / 16.0
+		points.append(center + Vector2(cos(angle) * radius.x, sin(angle) * radius.y))
+	draw_colored_polygon(points, color)
