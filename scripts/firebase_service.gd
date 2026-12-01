@@ -13,6 +13,7 @@ var user_id := ""
 var user_email := ""
 var _request: HTTPRequest
 var _mode := ""
+var _auth_endpoint := ""
 
 func _ready() -> void:
 	_request = HTTPRequest.new()
@@ -27,6 +28,7 @@ func login(email: String, password: String) -> void:
 	_auth_request("accounts:signInWithPassword", email, password)
 
 func _auth_request(endpoint: String, email: String, password: String) -> void:
+	_auth_endpoint = endpoint
 	if email.strip_edges().is_empty() or password.length() < 6:
 		auth_error.emit("Masukkan email dan password minimal 6 karakter.")
 		return
@@ -37,36 +39,51 @@ func _auth_request(endpoint: String, email: String, password: String) -> void:
 	if err != OK:
 		auth_error.emit("Tidak dapat memulai koneksi Firebase (%s)." % err)
 
-func _on_request_completed(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+func _on_request_completed(result: int, response_code: int, response_headers: PackedStringArray, body: PackedByteArray) -> void:
 	var response_text := body.get_string_from_utf8()
 	var parsed = JSON.parse_string(response_text)
+
 	if result != HTTPRequest.RESULT_SUCCESS:
-		var network_message := "Koneksi ke Firebase gagal (kode jaringan %d)." % result
+		var network_message := "Koneksi Firebase gagal. Kode jaringan: %d." % result
 		if _mode == "auth": auth_error.emit(network_message)
 		else: cloud_error.emit(network_message)
 		return
 
 	if response_code < 200 or response_code >= 300:
-		var message := "Permintaan gagal (HTTP %d)." % response_code
+		var message := ""
 		if parsed is Dictionary:
 			var error_data = parsed.get("error", {})
 			if error_data is Dictionary:
-				message = str(error_data.get("message", message))
-			elif error_data is String and not error_data.is_empty():
+				message = str(error_data.get("message", ""))
+			elif error_data is String:
 				message = error_data
-		if message == "Permintaan gagal (HTTP %d)." % response_code and not response_text.strip_edges().is_empty():
-			message += " Detail server: " + response_text.left(240)
-		message = message.replace("_", " ")
-		if _mode == "auth": auth_error.emit(message)
-		else: cloud_error.emit(message)
+
+		if message.is_empty():
+			message = "Firebase tidak memberikan pesan error."
+		if not response_text.strip_edges().is_empty():
+			message += " | Respons: " + response_text.left(320)
+		else:
+			message += " | Body kosong (%d byte)." % body.size()
+
+		if _mode == "auth":
+			message = "Auth %s — HTTP %d: %s" % [_auth_endpoint, response_code, message]
+			auth_error.emit(message)
+		else:
+			cloud_error.emit("HTTP %d: %s" % [response_code, message])
 		return
+
 	if _mode == "auth":
 		if parsed is Dictionary:
 			id_token = str(parsed.get("idToken", ""))
 			refresh_token = str(parsed.get("refreshToken", ""))
 			user_id = str(parsed.get("localId", ""))
 			user_email = str(parsed.get("email", ""))
+			if id_token.is_empty() or user_id.is_empty():
+				auth_error.emit("Firebase merespons sukses tetapi token akun tidak ditemukan.")
+				return
 			auth_success.emit(user_id, user_email)
+		else:
+			auth_error.emit("Respons login Firebase bukan JSON yang valid.")
 	elif _mode == "cloud_load":
 		var fields: Dictionary = parsed.get("fields", {}) if parsed is Dictionary else {}
 		var raw := str(fields.get("saveData", {}).get("stringValue", "{}"))
