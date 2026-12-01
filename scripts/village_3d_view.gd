@@ -163,9 +163,9 @@ func _build_camera() -> void:
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	camera.size = 31.0
 	camera.position = Vector3(23,25,23)
-	camera.current = true
 	add_child(camera)
 	camera.look_at(Vector3(0,0,1), Vector3.UP)
+	camera.make_current()
 
 func _grid(p: Vector2) -> Vector3:
 	return Vector3(p.x*GRID_SCALE,0,p.y*GRID_SCALE)
