@@ -61,15 +61,15 @@ var points := {
 }
 
 func _ready() -> void:
-	# Lightweight 2D isometric renderer replaces the expensive live 3D viewport.
+	# Render the detailed 3D village in a mobile-sized viewport.
+	_setup_3d_view()
 	village_world = KLVillageWorld.new()
 	village_world.name = "VillageWorld"
 	add_child(village_world)
-	village_world.visible = true
-	village_world.z_index = -10
+	village_world.visible = false
 	village_life = KLVillageLife.new()
 	village_life.name = "VillageLife"
-	village_life.z_index = 2
+	village_life.visible = false
 	add_child(village_life)
 	day_cycle = KLDayCycle.new()
 	day_cycle.name = "DayCycle"
@@ -187,8 +187,7 @@ func _build_player() -> void:
 	player.name = "Player"
 	add_child(player)
 	player.position = Vector2.ZERO
-	player.visible = true
-	player.z_index = 10
+	player.visible = false
 	var body := Polygon2D.new()
 	body.polygon = PackedVector2Array([Vector2(0,-20),Vector2(12,-6),Vector2(9,12),Vector2(-9,12),Vector2(-12,-6)])
 	body.color = Color("#315b83")
@@ -197,17 +196,6 @@ func _build_player() -> void:
 	head.polygon = PackedVector2Array([Vector2(0,-31),Vector2(8,-23),Vector2(0,-15),Vector2(-8,-23)])
 	head.color = Color("#e9b58b")
 	player.add_child(head)
-	var hair := Polygon2D.new()
-	hair.polygon = PackedVector2Array([Vector2(-7,-25),Vector2(0,-33),Vector2(8,-25),Vector2(6,-21),Vector2(-6,-21)])
-	hair.color = Color("#382b24")
-	player.add_child(hair)
-	var camera := Camera2D.new()
-	camera.name = "VillageCamera"
-	camera.zoom = Vector2(0.82, 0.82)
-	camera.position_smoothing_enabled = true
-	camera.position_smoothing_speed = 7.0
-	player.add_child(camera)
-	camera.make_current()
 
 func _setup_3d_view() -> void:
 	var background_layer := CanvasLayer.new()
@@ -224,7 +212,7 @@ func _setup_3d_view() -> void:
 	background_layer.add_child(world_view_container)
 
 	world_viewport = SubViewport.new()
-	world_viewport.size = Vector2i(1280, 720)
+	world_viewport.size = Vector2i(960, 540)
 	world_viewport.own_world_3d = true
 	world_viewport.world_3d = World3D.new()
 	world_viewport.transparent_bg = false
