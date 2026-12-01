@@ -30,6 +30,8 @@ var career_system: KLCareerSystem
 var career_ui: KLCareerUI
 var transport_system: KLTransportSystem
 var transport_ui: KLTransportUI
+var housing_system: KLHousingSystem
+var housing_ui: KLHousingUI
 var action_panel: VBoxContainer
 var npc_labels: Array[Dictionary] = []
 
@@ -93,6 +95,14 @@ func _ready() -> void:
 	npc_interactions.setup(state, dialogue_system)
 	add_child(npc_interactions)
 	_build_player()
+	housing_system = KLHousingSystem.new()
+	housing_system.name = "HousingSystem"
+	housing_system.setup(state)
+	add_child(housing_system)
+	housing_ui = KLHousingUI.new()
+	housing_ui.name = "HousingUI"
+	housing_ui.setup(housing_system)
+	add_child(housing_ui)
 	transport_system = KLTransportSystem.new()
 	transport_system.name = "TransportSystem"
 	transport_system.setup(state, player, points)
@@ -242,7 +252,7 @@ func _advance_time() -> void:
 func _interact() -> void:
 	npc_interactions.interact(nearby)
 	match nearby:
-		"Rumah": _rest()
+		"Rumah": _toast(housing_system.rest_at_home())
 		"Pasar Desa": _buy_stock()
 		"Sawah Timur": _toast("Sawah milik warga. Cari lowongan Petani untuk bekerja.")
 		"Warung Makan": _toast(economy.sell_stock(state,"Sayur",1))
