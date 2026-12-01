@@ -146,7 +146,7 @@ func _build_camera() -> void:
 	env.background_color = Color("#8da77c")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color("#d3dfc4")
-	env.ambient_light_energy = 0.72
+	env.ambient_light_energy = 0.88
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	environment.environment = env
 	add_child(environment)
@@ -154,14 +154,16 @@ func _build_camera() -> void:
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-48,-32,0)
 	sun.light_color = Color("#fff0d8")
-	sun.light_energy = 1.15
+	sun.light_energy = 1.0
 	sun.shadow_enabled = true
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	sun.directional_shadow_max_distance = 38.0
 	sun.directional_shadow_max_distance = 55.0
 	add_child(sun)
 
 	camera = Camera3D.new()
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-	camera.size = 31.0
+	camera.size = 27.5
 	camera.position = Vector3(23,25,23)
 	add_child(camera)
 	camera.look_at(Vector3(0,0,1), Vector3.UP)
