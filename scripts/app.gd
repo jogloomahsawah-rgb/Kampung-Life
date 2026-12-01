@@ -3,6 +3,10 @@ extends Node
 var _starting := false
 
 func _ready() -> void:
+	# Wait until the main scene has finished attaching its children.
+	call_deferred("_bootstrap")
+
+func _bootstrap() -> void:
 	var state_script = load("res://scripts/game_state.gd")
 	if state_script == null:
 		_show_fatal_error("GameState gagal dimuat.")
