@@ -196,8 +196,8 @@ func _build_warung(origin: Vector3) -> void:
 	_box(g,"Roof left slope",Vector3(0,3.55,-1.5),Vector3(9.6,0.22,3.55),tile,Vector3(24,0,0))
 	_box(g,"Roof right slope",Vector3(0,3.55,1.0),Vector3(9.6,0.22,3.55),tile_hi,Vector3(-24,0,0))
 	for row in range(5):
-		var z := -2.8 + row*0.92
-		var y := 4.15 - abs(z+0.8)*0.36
+		var z: float = -2.8 + row*0.92
+		var y: float = 4.15 - abs(z+0.8)*0.36
 		for col in range(18):
 			var x := -4.5 + col*0.53
 			_box(g,"Roof tile %d %d" % [row,col],Vector3(x,y,z),Vector3(0.47,0.07,0.34),tile_hi if (row+col)%3==0 else tile)
@@ -209,8 +209,8 @@ func _build_warung(origin: Vector3) -> void:
 	for row in range(2):
 		for col in range(12):
 			var x := -3.1 + col*0.56
-			var y := 1.83 + row*0.72
-			var package_color := ["#d9a23c","#a94f37","#5c8c62","#d4c18b","#5e88a0"][(col+row*2)%5]
+			var y: float = 1.83 + row*0.72
+			var package_color: String = ["#d9a23c","#a94f37","#5c8c62","#d4c18b","#5e88a0"][(col+row*2)%5]
 			_box(g,"Snack pack",Vector3(x,y,-2.16),Vector3(0.28,0.42,0.24),_mat(package_color))
 	# Beverage fridge and glass door.
 	_box(g,"Cold drink fridge",Vector3(-3.25,1.35,0.05),Vector3(1.25,2.55,0.95),_mat("#b82e27"))
