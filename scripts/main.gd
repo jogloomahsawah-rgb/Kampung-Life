@@ -21,6 +21,9 @@ var village_life: KLVillageLife
 var day_cycle: KLDayCycle
 var needs_system: KLNeedsSystem
 var inventory_system: KLInventorySystem
+var shop_system: KLShopSystem
+var quest_system: KLQuestSystem
+var lifecycle: KLPlayerLifecycle
 var action_panel: VBoxContainer
 var npc_labels: Array[Dictionary] = []
 
@@ -42,9 +45,6 @@ func _ready() -> void:
     day_cycle.name = "DayCycle"
     day_cycle.set_time(8, 0)
     add_child(day_cycle)
-    needs_system = KLNeedsSystem.new()
-    needs_system.name = "NeedsSystem"
-    add_child(needs_system)
     inventory_system = KLInventorySystem.new()
     inventory_system.name = "InventorySystem"
     add_child(inventory_system)
@@ -59,6 +59,18 @@ func _ready() -> void:
 	firebase.id_token = state.id_token
 	firebase.user_id = state.uid
 	state.load_local()
+	shop_system = KLShopSystem.new()
+	shop_system.name = "ShopSystem"
+	shop_system.setup(state)
+	add_child(shop_system)
+	quest_system = KLQuestSystem.new()
+	quest_system.name = "QuestSystem"
+	quest_system.setup(state)
+	add_child(quest_system)
+	lifecycle = KLPlayerLifecycle.new()
+	lifecycle.name = "PlayerLifecycle"
+	lifecycle.setup(state)
+	add_child(lifecycle)
 	_build_player()
 	_build_hud()
 	mobile_controls = KLMobileControls.new()
@@ -113,6 +125,9 @@ func _build_hud() -> void:
 	_add_action(actions,"SIMPAN CLOUD",_save_cloud)
 	_add_action(actions,"MUAT CLOUD",_load_cloud)
 	_add_action(actions,"ISTIRAHAT",_rest)
+	_add_action(actions,"BUKA TOKO",_open_shop)
+	_add_action(actions,"MISI HARIAN",_show_quests)
+	_add_action(actions,"SIMPAN PROGRESS",_save_local)
 
 func _add_action(parent: GridContainer, label: String, callback: Callable) -> void:
 	var b := Button.new(); b.text = label; b.custom_minimum_size = Vector2(155,44); b.pressed.connect(callback); parent.add_child(b)
@@ -255,3 +270,25 @@ func _on_cloud_loaded(data: Dictionary) -> void:
 	state.save_local()
 	_refresh()
 	_toast("Progress cloud diterapkan ke permainan.")
+
+
+func _open_shop() -> void:
+	var options := ["nasi_goreng", "air_mineral", "roti", "benih_padi", "pupuk", "kayu"]
+	var popup := PopupMenu.new()
+	popup.name = "ShopPopup"
+	for id in options:
+		var item: Dictionary = KLShopSystem.GOODS[id]
+		popup.add_item("%s — Rp%s" % [item.name, str(item.price)], options.find(id))
+	popup.id_pressed.connect(func(index: int):
+		_toast(shop_system.buy(options[index]))
+	)
+	add_child(popup)
+	popup.position = Vector2i(30, 100)
+	popup.popup()
+
+func _show_quests() -> void:
+	var lines := ["MISI HARIAN"]
+	for q in quest_system.quests:
+		var status := "SELESAI" if q.done else "%d/%d" % [q.progress, q.target]
+		lines.append("%s — %s" % [q.title, status])
+	_toast("\n".join(lines))
