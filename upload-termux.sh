@@ -14,7 +14,7 @@ if [ -z "$REMOTE_URL" ]; then
   echo "Remote origin belum ada. Hubungkan folder repo ke GitHub terlebih dahulu."
   exit 1
 fi
-case "$REMOTE_URL" in
+case "${REMOTE_URL,,}" in
   *kampung-life*) ;;
   *)
     echo "DIBATALKAN: origin bukan repository kampung-life."

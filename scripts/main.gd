@@ -11,6 +11,7 @@ var npcs: KLNPCManager
 var firebase: KLFirebaseService
 var player: CharacterBody2D
 var hud: Label
+var hud_ui: KLHudUI
 var toast_label: Label
 var nearby := "Jalan Desa"
 var clock_tick := 0.0
@@ -231,156 +232,15 @@ func _build_hud() -> void:
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	controls_layer.add_child(root)
 
-	# Top glass status bar.
-	var top := PanelContainer.new()
-	top.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	top.offset_left = 18
-	top.offset_top = 14
-	top.offset_right = -18
-	top.offset_bottom = 104
-	var top_style := StyleBoxFlat.new()
-	top_style.bg_color = Color(0.08,0.10,0.09,0.82)
-	top_style.set_corner_radius_all(14)
-	top_style.set_border_width_all(1)
-	top_style.border_color = Color("#8d875d")
-	top_style.content_margin_left = 16
-	top_style.content_margin_right = 16
-	top_style.content_margin_top = 8
-	top_style.content_margin_bottom = 8
-	top.add_theme_stylebox_override("panel",top_style)
-	root.add_child(top)
-
-	var top_row := HBoxContainer.new()
-	top_row.add_theme_constant_override("separation",18)
-	top.add_child(top_row)
-
-	var clock_box := VBoxContainer.new()
-	clock_box.custom_minimum_size.x = 190
-	top_row.add_child(clock_box)
-	var clock_title := Label.new()
-	clock_title.text = "%02d:%02d" % [state.hour,state.minute]
-	clock_title.name = "ClockValue"
-	clock_title.add_theme_font_size_override("font_size",27)
-	clock_title.add_theme_color_override("font_color",Color("#fff0d1"))
-	clock_box.add_child(clock_title)
-	var location := Label.new()
-	location.text = "SENIN, HARI %d  •  DESA SUKAMAJU" % state.day
-	location.add_theme_font_size_override("font_size",10)
-	location.add_theme_color_override("font_color",Color("#d5c9ad"))
-	clock_box.add_child(location)
-
-	var rep_box := VBoxContainer.new()
-	rep_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top_row.add_child(rep_box)
-	var rep_title := Label.new()
-	rep_title.text = "REPUTASI WARGA"
-	rep_title.add_theme_font_size_override("font_size",11)
-	rep_title.add_theme_color_override("font_color",Color("#e5c57c"))
-	rep_box.add_child(rep_title)
-	var rep_value := Label.new()
-	rep_value.name = "ReputationValue"
-	rep_value.text = "★ ★ ★ ★ ★"
-	rep_value.add_theme_font_size_override("font_size",17)
-	rep_value.add_theme_color_override("font_color",Color("#e6c47a"))
-	rep_box.add_child(rep_value)
-
-	var energy_box := VBoxContainer.new()
-	energy_box.custom_minimum_size.x = 180
-	top_row.add_child(energy_box)
-	var energy_title := Label.new()
-	energy_title.name = "EnergyValue"
-	energy_title.text = "ENERGI %d%%" % state.energy
-	energy_title.add_theme_font_size_override("font_size",11)
-	energy_title.add_theme_color_override("font_color",Color("#e6e0cd"))
-	energy_box.add_child(energy_title)
-	var energy_bar := ProgressBar.new()
-	energy_bar.name = "EnergyBar"
-	energy_bar.min_value = 0
-	energy_bar.max_value = 100
-	energy_bar.value = state.energy
-	energy_bar.custom_minimum_size = Vector2(160,13)
-	energy_bar.show_percentage = false
-	var bar_bg := StyleBoxFlat.new()
-	bar_bg.bg_color = Color("#38443a")
-	bar_bg.set_corner_radius_all(7)
-	var bar_fill := StyleBoxFlat.new()
-	bar_fill.bg_color = Color("#69c982")
-	bar_fill.set_corner_radius_all(7)
-	energy_bar.add_theme_stylebox_override("background",bar_bg)
-	energy_bar.add_theme_stylebox_override("fill",bar_fill)
-	energy_box.add_child(energy_bar)
-
-	var rank := Label.new()
-	rank.text = "PERINGKAT\n#%d" % maxi(1, 1000000-state.reputation*120)
-	rank.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	rank.add_theme_font_size_override("font_size",13)
-	rank.add_theme_color_override("font_color",Color("#f0d49a"))
-	rank.custom_minimum_size.x = 130
-	top_row.add_child(rank)
-
-	var menu_button := Button.new()
-	menu_button.text = "☰"
-	menu_button.custom_minimum_size = Vector2(54,52)
-	menu_button.add_theme_font_size_override("font_size",25)
-	menu_button.pressed.connect(_toggle_action_menu)
-	top_row.add_child(menu_button)
-
-	# Mission card at upper-left, matching the reference layout.
-	var mission := PanelContainer.new()
-	mission.position = Vector2(20,122)
-	mission.custom_minimum_size = Vector2(310,164)
-	var mission_style := StyleBoxFlat.new()
-	mission_style.bg_color = Color(0.08,0.09,0.08,0.82)
-	mission_style.set_corner_radius_all(12)
-	mission_style.border_width_left = 3
-	mission_style.border_color = Color("#e5bb60")
-	mission_style.content_margin_left = 13
-	mission_style.content_margin_right = 13
-	mission_style.content_margin_top = 10
-	mission_style.content_margin_bottom = 10
-	mission.add_theme_stylebox_override("panel",mission_style)
-	root.add_child(mission)
-	var mission_box := VBoxContainer.new()
-	mission_box.add_theme_constant_override("separation",7)
-	mission.add_child(mission_box)
-	var mission_header := Label.new()
-	mission_header.text = "✦  MISI HARIAN"
-	mission_header.add_theme_font_size_override("font_size",14)
-	mission_header.add_theme_color_override("font_color",Color("#eac66d"))
-	mission_box.add_child(mission_header)
-	mission_label = Label.new()
-	mission_label.add_theme_font_size_override("font_size",15)
-	mission_label.add_theme_color_override("font_color",Color("#fff0d2"))
-	mission_box.add_child(mission_label)
-	mission_detail = Label.new()
-	mission_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	mission_detail.add_theme_font_size_override("font_size",12)
-	mission_detail.add_theme_color_override("font_color",Color("#d7d0bf"))
-	mission_box.add_child(mission_detail)
-
-	# Compact in-world phone shortcut on the right.
-	var phone := Button.new()
-	phone.text = "▣\nHP"
-	phone.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
-	phone.offset_left = -82
-	phone.offset_top = -10
-	phone.offset_right = -18
-	phone.offset_bottom = 78
-	phone.add_theme_font_size_override("font_size",17)
-	phone.pressed.connect(_toggle_action_menu)
-	root.add_child(phone)
-
-	# Contextual action card near the lower-right.
-	var interact := Button.new()
-	interact.text = "MASUK / INTERAKSI"
-	interact.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	interact.offset_left = -240
-	interact.offset_top = -76
-	interact.offset_right = -18
-	interact.offset_bottom = -18
-	interact.add_theme_font_size_override("font_size",15)
-	interact.pressed.connect(_interact)
-	root.add_child(interact)
+	# HUD baru: ringan, gaya realistis (lihat scripts/hud_ui.gd).
+	hud_ui = KLHudUI.new()
+	hud_ui.name = "HudUI"
+	hud_ui.on_menu = _toggle_action_menu
+	hud_ui.on_phone = _toggle_action_menu
+	hud_ui.on_action = _interact
+	root.add_child(hud_ui)
+	mission_label = hud_ui.mission_title_label
+	mission_detail = hud_ui.mission_desc_label
 
 	# The old full action grid is retained inside a collapsible menu.
 	action_menu = PanelContainer.new()
@@ -438,23 +298,27 @@ func _toggle_action_menu() -> void:
 func _refresh_hud() -> void:
 	if is_instance_valid(hud):
 		hud.text = "%s  |  Rp%d  |  Bank Rp%d\nEnergi %d  Lapar %d  Haus %d  Sehat %d\nHari %d • %02d:%02d  |  %s" % [state.player_name,state.cash,state.bank,state.energy,state.hunger,state.thirst,state.health,state.day,state.hour,state.minute,state.job_title]
-	if is_instance_valid(controls_layer):
-		var clock_value := controls_layer.find_child("ClockValue",true,false) as Label
-		if clock_value: clock_value.text = "%02d:%02d" % [state.hour,state.minute]
-		var energy_value := controls_layer.find_child("EnergyValue",true,false) as Label
-		if energy_value: energy_value.text = "ENERGI %d%%" % state.energy
-		var energy_bar := controls_layer.find_child("EnergyBar",true,false) as ProgressBar
-		if energy_bar: energy_bar.value = state.energy
-		var rep_value := controls_layer.find_child("ReputationValue",true,false) as Label
-		if rep_value: rep_value.text = "★ " + str(state.reputation) + " REP"
+	if is_instance_valid(hud_ui) and hud_ui.is_node_ready():
 		var mission_title := "Mulai Bekerja"
 		var mission_desc := "Selesaikan satu shift pekerjaan."
+		var done := 0
+		var total := 0
 		if is_instance_valid(quest_system) and not quest_system.quests.is_empty():
 			var q: Dictionary = quest_system.quests[0]
 			mission_title = str(q.get("title",mission_title))
 			mission_desc = "%s  •  %d/%d" % [str(q.get("description",mission_desc)),int(q.get("progress",0)),int(q.get("target",1))]
-		if is_instance_valid(mission_label): mission_label.text = mission_title
-		if is_instance_valid(mission_detail): mission_detail.text = mission_desc
+			total = quest_system.quests.size()
+			for quest in quest_system.quests:
+				if bool(quest.get("done",false)): done += 1
+
+		hud_ui.refresh({
+			"hour": state.hour, "minute": state.minute, "day": state.day,
+			"energy": state.energy, "reputation": state.reputation,
+			"rank": maxi(1, 1000000-state.reputation*120),
+			"mission_count": "%d/%d" % [done,total],
+			"mission_title": mission_title, "mission_desc": mission_desc,
+			"nearby": nearby,
+		})
 func _add_action(parent: GridContainer, label: String, callback: Callable) -> void:
 	if state.uid.is_empty() and (label == "SIMPAN CLOUD" or label == "MUAT CLOUD"):
 		return
