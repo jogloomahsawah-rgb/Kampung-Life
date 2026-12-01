@@ -56,7 +56,7 @@ func _draw() -> void:
 	for citizen in citizens:
 		var p := _iso(citizen.pos)
 		var bob := sin(elapsed * 8.0 + float(citizen.phase)) * 2.0
-		draw_ellipse(p+Vector2(0,7), Vector2(9,4), Color("#52664b"))
+		_draw_oval(p+Vector2(0,7), Vector2(9,4), Color("#52664b"))
 		draw_line(p+Vector2(-3,4), p+Vector2(-4,15+bob), Color("#51463e"), 3.0)
 		draw_line(p+Vector2(3,4), p+Vector2(4,15-bob), Color("#51463e"), 3.0)
 		draw_rect(Rect2(p.x-6,p.y-13+bob,12,18), citizen.color)
@@ -65,7 +65,7 @@ func _draw() -> void:
 		if citizen.activity != "JALAN":
 			draw_string(ThemeDB.fallback_font, p+Vector2(-23,-34), citizen.activity, HORIZONTAL_ALIGNMENT_LEFT, 70, 8, Color("#fff4d6"))
 
-func draw_ellipse(center: Vector2, radius: Vector2, color: Color) -> void:
+func _draw_oval(center: Vector2, radius: Vector2, color: Color) -> void:
 	var points := PackedVector2Array()
 	for i in range(13):
 		var angle := TAU * float(i) / 12.0
