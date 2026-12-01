@@ -85,6 +85,8 @@ func _draw() -> void:
 	for b in buildings:
 		_draw_building(b)
 
+	_draw_player_constructions()
+
 	# Detail pagar sawah
 	for i in range(8):
 		var p := iso(Vector2(-10+i,-10))
@@ -149,3 +151,52 @@ func draw_ellipse(center: Vector2, radius: Vector2, color: Color) -> void:
 		var angle := TAU * float(i) / 16.0
 		points.append(center + Vector2(cos(angle) * radius.x, sin(angle) * radius.y))
 	draw_colored_polygon(points, color)
+
+var game_state: KLGameState
+
+func setup(s: KLGameState) -> void:
+	game_state = s
+	queue_redraw()
+
+func _draw_player_constructions() -> void:
+	if not is_instance_valid(game_state):
+		return
+
+	var constructions: Array = game_state.world_flags.get("constructions", [])
+	for building in constructions:
+		var grid := Vector2(
+			float(building.get("x", 0)),
+			float(building.get("y", 0))
+		)
+		var p := iso(grid)
+		var col := Color.html(str(building.get("color", "#b88958")))
+		var kind := str(building.get("kind", "decoration"))
+
+		if kind == "garden":
+			poly(diamond(p, 42, 23), Color("#67934f"))
+			for row in range(3):
+				draw_line(p+Vector2(-25,-10+row*9),p+Vector2(25,-10+row*9),Color("#b2ca75"),3)
+		elif kind == "decoration":
+			if building.get("recipe") == "pagar":
+				for i in range(5):
+					draw_rect(Rect2(p.x-35+i*17,p.y-12,5,26),col.darkened(0.15))
+				draw_line(p+Vector2(-37,-8),p+Vector2(38,-8),col,4)
+				draw_line(p+Vector2(-37,2),p+Vector2(38,2),col,4)
+			else:
+				draw_rect(Rect2(p.x-24,p.y-9,48,7),col)
+				draw_rect(Rect2(p.x-19,p.y-2,5,25),col.darkened(0.2))
+				draw_rect(Rect2(p.x+14,p.y-2,5,25),col.darkened(0.2))
+		else:
+			draw_colored_polygon(diamond(p+Vector2(0,3),38,22),col.darkened(0.3))
+			draw_colored_polygon(PackedVector2Array([
+				p+Vector2(-28,-8),p+Vector2(0,-36),
+				p+Vector2(28,-8),p+Vector2(0,7)
+			]),col)
+			draw_colored_polygon(PackedVector2Array([
+				p+Vector2(-28,-8),p+Vector2(0,7),
+				p+Vector2(0,36),p+Vector2(-28,21)
+			]),col.darkened(0.2))
+			draw_colored_polygon(PackedVector2Array([
+				p+Vector2(28,-8),p+Vector2(0,7),
+				p+Vector2(0,36),p+Vector2(28,21)
+			]),col.darkened(0.35))
