@@ -197,13 +197,14 @@ func _build_player() -> void:
 func _setup_3d_view() -> void:
 	var background_layer := CanvasLayer.new()
 	background_layer.name = "3D Background"
-	background_layer.layer = -1
+	background_layer.layer = 1
 	add_child(background_layer)
 
 	world_view_container = SubViewportContainer.new()
 	world_view_container.name = "World View"
 	world_view_container.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	world_view_container.stretch = true
+	world_view_container.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	world_view_container.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	background_layer.add_child(world_view_container)
 
