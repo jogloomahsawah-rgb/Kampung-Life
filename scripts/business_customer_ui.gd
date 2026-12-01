@@ -13,6 +13,7 @@ func setup(s: KLBusinessCustomerSystem) -> void:
 	open_button.custom_minimum_size = Vector2(190, 48)
 	open_button.pressed.connect(toggle)
 	add_child(open_button)
+    open_button.visible = false
 
 	panel = PanelContainer.new()
 	panel.position = Vector2(220, 100)
