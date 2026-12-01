@@ -203,11 +203,11 @@ func _build_warung(origin: Vector3) -> void:
 	g.name = "Warung Makan"
 	g.position = origin
 	world_root.add_child(g)
-	var wall := _mat("#bd8052")
-	var wood := _mat("#70462f")
+	var wall := _surface_mat("#bd8052", 0.92, 51, 0.08)
+	var wood := _surface_mat("#70462f", 0.9, 53, 0.08)
 	var trim := _mat("#493329")
-	var tile := _mat("#a94f35")
-	var tile_hi := _mat("#c16b43")
+	var tile := _surface_mat("#a94f35", 0.88, 59, 0.10)
+	var tile_hi := _surface_mat("#c16b43", 0.88, 61, 0.10)
 	var cream := _mat("#ead7b4")
 	var glass := _mat("#8cc2c7",0.2,0.12)
 	var metal := _mat("#58615a",0.42,0.45)
@@ -266,11 +266,11 @@ func _build_house(origin: Vector3) -> void:
 	g.position = origin
 	world_root.add_child(g)
 	_box(g,"House floor",Vector3.ZERO,Vector3(6.2,0.16,5.4),_mat("#d8c5a5"))
-	_box(g,"House wall",Vector3(0,1.35,-1.55),Vector3(5.8,2.7,0.22),_mat("#e6d5b5"))
-	_box(g,"House side",Vector3(-2.85,1.25,0),Vector3(0.2,2.5,3.2),_mat("#d8b98f"))
+	_box(g,"House wall",Vector3(0,1.35,-1.55),Vector3(5.8,2.7,0.22),_surface_mat("#e6d5b5", 0.95, 67, 0.06))
+	_box(g,"House side",Vector3(-2.85,1.25,0),Vector3(0.2,2.5,3.2),_surface_mat("#d8b98f", 0.95, 71, 0.06))
 	_box(g,"Door",Vector3(0.9,0.9,-1.40),Vector3(1.0,1.8,0.12),_mat("#754b32"))
 	_box(g,"Window",Vector3(-1.45,1.45,-1.40),Vector3(1.0,0.8,0.08),_mat("#8ab8bc",0.2))
-	_box(g,"Roof",Vector3(0,3.0,-0.2),Vector3(7.0,0.28,6.4),_mat("#a84e39"),Vector3(0,0,0))
+	_box(g,"Roof",Vector3(0,3.0,-0.2),Vector3(7.0,0.28,6.4),_surface_mat("#a84e39", 0.88, 73, 0.09),Vector3(0,0,0))
 	for i in range(7):
 		_box(g,"Roof ridge detail",Vector3(-2.8+i*0.9,3.17,-0.2),Vector3(0.12,0.12,6.1),_mat("#c26b46"))
 	_box(g,"Veranda",Vector3(0,0.18,2.7),Vector3(6.2,0.25,1.1),_mat("#c5b392"))
@@ -281,7 +281,7 @@ func _build_market(origin: Vector3) -> void:
 	g.position = origin
 	world_root.add_child(g)
 	_box(g,"Market floor",Vector3(0,0.08,0),Vector3(9,0.16,6),_mat("#cdbb9b"))
-	_box(g,"Market rear",Vector3(0,1.45,-2.2),Vector3(8.7,2.8,0.2),_mat("#dbc89d"))
+	_box(g,"Market rear",Vector3(0,1.45,-2.2),Vector3(8.7,2.8,0.2),_surface_mat("#dbc89d", 0.95, 79, 0.06))
 	_box(g,"Market awning",Vector3(0,2.9,0.0),Vector3(9.4,0.25,5.4),_mat("#728e62"),Vector3(8,0,0))
 	for x in [-3.8,-1.3,1.3,3.8]:
 		_cylinder(g,"Market post",Vector3(x,1.45,1.8),0.09,2.8,_mat("#62452e"))
