@@ -1,0 +1,228 @@
+extends Node2D
+
+const TILE_W := 72.0
+const TILE_H := 36.0
+var state: KLGameState
+var jobs: KLJobManager
+var economy: KLEconomyManager
+var business: KLBusinessManager
+var properties: KLPropertyManager
+var npcs: KLNPCManager
+var firebase: KLFirebaseService
+var player: CharacterBody2D
+var hud: Label
+var toast_label: Label
+var nearby := "Jalan Desa"
+var clock_tick := 0.0
+var controls_layer: CanvasLayer
+var action_panel: VBoxContainer
+var npc_labels: Array[Dictionary] = []
+
+var points := {
+	"Warung Makan": Vector2(5, 2), "Rumah": Vector2(1, 5),
+	"Pasar Desa": Vector2(-5, 1), "Sawah Timur": Vector2(-4, -5),
+	"Bengkel Pak Darto": Vector2(8, -3), "Agen Ekspedisi": Vector2(-8, 5),
+	"Penggilingan": Vector2(0, -8), "Balai Desa": Vector2(0, 5)
+}
+
+func _ready() -> void:
+	state = get_node("/root/GameState")
+	jobs = KLJobManager.new(); economy = KLEconomyManager.new()
+	business = KLBusinessManager.new(); properties = KLPropertyManager.new()
+	npcs = KLNPCManager.new()
+	firebase = KLFirebaseService.new(); add_child(firebase)
+	firebase.cloud_success.connect(_toast)
+	firebase.cloud_error.connect(_toast)
+	firebase.cloud_loaded.connect(_on_cloud_loaded)
+	firebase.id_token = state.id_token
+	firebase.user_id = state.uid
+	state.load_local()
+	_build_player()
+	_build_hud()
+	_refresh()
+
+func _build_player() -> void:
+	player = CharacterBody2D.new()
+	player.name = "Player"
+	add_child(player)
+	player.position = Vector2.ZERO
+	var body := Polygon2D.new()
+	body.polygon = PackedVector2Array([Vector2(0,-20),Vector2(12,-6),Vector2(9,12),Vector2(-9,12),Vector2(-12,-6)])
+	body.color = Color("#315b83")
+	player.add_child(body)
+	var head := Polygon2D.new()
+	head.polygon = PackedVector2Array([Vector2(0,-31),Vector2(8,-23),Vector2(0,-15),Vector2(-8,-23)])
+	head.color = Color("#e9b58b")
+	player.add_child(head)
+	var camera := Camera2D.new()
+	camera.position_smoothing_enabled = true
+	camera.position_smoothing_speed = 5
+	player.add_child(camera)
+	camera.make_current()
+
+func _build_hud() -> void:
+	controls_layer = CanvasLayer.new(); add_child(controls_layer)
+	var panel := PanelContainer.new()
+	panel.position = Vector2(12,12)
+	panel.custom_minimum_size = Vector2(330,110)
+	controls_layer.add_child(panel)
+	var v := VBoxContainer.new(); panel.add_child(v)
+	var title := Label.new(); title.text = "KAMPUNG LIFE • DESA SUKAMAJU"; v.add_child(title)
+	hud = Label.new(); v.add_child(hud)
+	toast_label = Label.new(); toast_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; v.add_child(toast_label)
+	var actions := GridContainer.new()
+	actions.columns = 2
+	actions.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	actions.position = Vector2(-340,-260)
+	controls_layer.add_child(actions)
+	_add_action(actions,"INTERAKSI",_interact)
+	_add_action(actions,"KERJA / SHIFT",_work)
+	_add_action(actions,"LAMAR KERJA",_apply_job)
+	_add_action(actions,"BELI STOK",_buy_stock)
+	_add_action(actions,"BANGUN WARUNG",_build_warung)
+	_add_action(actions,"OPERASIKAN WARUNG",_run_business)
+	_add_action(actions,"PROPERTI & KENDARAAN",_buy_asset)
+	_add_action(actions,"SIMPAN LOKAL",_save_local)
+	_add_action(actions,"SIMPAN CLOUD",_save_cloud)
+	_add_action(actions,"MUAT CLOUD",_load_cloud)
+	_add_action(actions,"ISTIRAHAT",_rest)
+
+func _add_action(parent: GridContainer, label: String, callback: Callable) -> void:
+	var b := Button.new(); b.text = label; b.custom_minimum_size = Vector2(155,44); b.pressed.connect(callback); parent.add_child(b)
+
+func _process(delta: float) -> void:
+	var direction := Vector2.ZERO
+	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT): direction.x -= 1
+	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): direction.x += 1
+	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP): direction.y -= 1
+	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN): direction.y += 1
+	if direction.length() > 0:
+		var iso := Vector2(direction.x-direction.y,(direction.x+direction.y)*0.5).normalized()
+		player.velocity = iso * 180
+	else: player.velocity = Vector2.ZERO
+	player.move_and_slide()
+	clock_tick += delta
+	if clock_tick >= 12.0:
+		clock_tick = 0
+		_advance_time()
+	_refresh_nearby()
+
+func _draw() -> void:
+	for x in range(-20,21):
+		for y in range(-16,17):
+			var p := _iso(Vector2(x,y))
+			var c := Color("#8dbb75") if (x+y)%5 else Color("#80ad6b")
+			if abs(x) < 2 or abs(y) < 2: c = Color("#b8a98c")
+			if x < -11 and y < -4: c = Color("#70a99a")
+			var diamond := PackedVector2Array([p+Vector2(0,-18),p+Vector2(36,0),p+Vector2(0,18),p+Vector2(-36,0)])
+			draw_colored_polygon(diamond,c)
+			draw_polyline(diamond+[diamond[0]],Color(0.1,0.2,0.1,0.10),1)
+	for name in points:
+		_draw_building(points[name],name)
+	for g in [Vector2(-7,-6),Vector2(-9,-2),Vector2(9,-5),Vector2(10,6),Vector2(-6,8),Vector2(4,-8)]:
+		_draw_tree(g)
+
+func _iso(g: Vector2) -> Vector2:
+	return Vector2((g.x-g.y)*TILE_W*0.5,(g.x+g.y)*TILE_H*0.5)
+
+func _draw_building(g: Vector2, label: String) -> void:
+	var p := _iso(g)
+	var col := Color("#d89c55") if label.contains("Warung") else (Color("#d7c36e") if label.contains("Pasar") else Color("#c66f5c"))
+	draw_colored_polygon(PackedVector2Array([p+Vector2(-27,0),p+Vector2(0,13),p+Vector2(27,0),p+Vector2(0,-13)]),col.lightened(0.18))
+	draw_colored_polygon(PackedVector2Array([p+Vector2(-27,0),p+Vector2(0,13),p+Vector2(0,45),p+Vector2(-27,30)]),col.darkened(0.22))
+	draw_colored_polygon(PackedVector2Array([p+Vector2(27,0),p+Vector2(0,13),p+Vector2(0,45),p+Vector2(27,30)]),col.darkened(0.12))
+	draw_string(ThemeDB.fallback_font,p+Vector2(-55,61),label,HORIZONTAL_ALIGNMENT_CENTER,110,10,Color("#17251b"))
+
+func _draw_tree(g: Vector2) -> void:
+	var p := _iso(g)
+	draw_circle(p+Vector2(0,-14),17,Color("#3d8050"))
+	draw_circle(p+Vector2(-8,-19),10,Color("#55965a"))
+	draw_rect(Rect2(p.x-3,p.y-5,6,22),Color("#79543a"))
+
+func _refresh_nearby() -> void:
+	var nearest := "Jalan Desa"; var best := 999999.0
+	for name in points:
+		var d := player.position.distance_to(_iso(points[name]))
+		if d < best: best=d; nearest=name
+	nearby = nearest if best < 100 else "Jalan Desa"
+	_refresh()
+
+func _refresh() -> void:
+	if not is_instance_valid(hud): return
+	hud.text = "%s  |  Rp%d  |  Bank Rp%d\nEnergi %d  Lapar %d  Haus %d  Sehat %d\nHari %d • %02d:%02d  |  %s" % [state.player_name,state.cash,state.bank,state.energy,state.hunger,state.thirst,state.health,state.day,state.hour,state.minute,state.job_title]
+
+func _toast(message: String) -> void:
+	if is_instance_valid(toast_label): toast_label.text = message
+	_refresh()
+
+func _advance_time() -> void:
+	state.minute += 10
+	if state.minute >= 60:
+		state.minute -= 60; state.hour += 1
+	if state.hour >= 24:
+		state.hour=0; state.day+=1
+		state.hunger=maxi(0,state.hunger-8); state.thirst=maxi(0,state.thirst-10)
+		state.energy=mini(100,state.energy+15)
+	if state.hunger == 0 or state.thirst == 0: state.health=maxi(1,state.health-2)
+	state.changed.emit()
+
+func _interact() -> void:
+	match nearby:
+		"Rumah": _rest()
+		"Pasar Desa": _buy_stock()
+		"Sawah Timur": _toast("Sawah milik warga. Cari lowongan Petani untuk bekerja.")
+		"Warung Makan": _toast(economy.sell_stock(state,"Sayur",1))
+		"Bengkel Pak Darto": _toast("Pak Darto: Servis kendaraan tersedia pada pembaruan berikutnya.")
+		"Agen Ekspedisi": _toast("Agen ekspedisi: kamu bisa melamar pekerjaan kurir.")
+		"Penggilingan": _toast(economy.buy_stock(state,"Beras",5))
+		"Balai Desa": _toast("Balai Desa: pusat informasi dan pengumuman Sukamaju.")
+		_: _toast("Dekati bangunan atau tekan tombol aksi.")
+
+func _work() -> void:
+	_toast(jobs.work_shift(state)); _refresh()
+
+func _apply_job() -> void:
+	var options := jobs.get_jobs()
+	var chosen: Dictionary = options[randi_range(0,options.size()-1)]
+	_toast(jobs.apply_job(state,str(chosen.id)) + " (Penempatan awal: %s)" % chosen.location)
+
+func _buy_stock() -> void:
+	_toast(economy.buy_stock(state,"Air Mineral",3) + " " + economy.buy_stock(state,"Sayur",2))
+
+func _build_warung() -> void:
+	_toast(business.build_warung(state))
+
+func _run_business() -> void:
+	_toast(business.run_business_day(state))
+
+func _buy_asset() -> void:
+	var msg := properties.buy_property(state,"shop_lot")
+	if msg.begins_with("Properti tidak") or msg.begins_with("Uang belum"): msg = properties.buy_vehicle(state,"bicycle")
+	_toast(msg)
+
+func _rest() -> void:
+	state.energy=100; state.hunger=mini(100,state.hunger+10); state.thirst=mini(100,state.thirst+10)
+	_toast("Beristirahat. Energi pulih.")
+	_refresh()
+
+func _save_local() -> void:
+	_toast("Progress lokal tersimpan." if state.save_local() else "Gagal menyimpan progress lokal.")
+
+func _save_cloud() -> void:
+	firebase.user_id = state.uid
+	firebase.id_token = state.id_token
+	firebase.save_player(state.to_dict())
+
+func _load_cloud() -> void:
+	firebase.user_id = state.uid
+	firebase.id_token = state.id_token
+	firebase.load_player()
+
+func _on_cloud_loaded(data: Dictionary) -> void:
+	if data.is_empty():
+		_toast("Belum ada cloud save untuk akun ini.")
+		return
+	state.from_dict(data)
+	state.save_local()
+	_refresh()
+	_toast("Progress cloud diterapkan ke permainan.")

@@ -1,0 +1,37 @@
+TAMBAHAN RULES FIRESTORE — KAMPUNG LIFE
+JANGAN mengganti seluruh firestore.rules FTTR City dengan file ini.
+Gabungkan blok berikut ke dalam service cloud.firestore { match /databases/{database}/documents { ... } } yang sudah ada.
+
+function isKampungLifeUser(uid) {
+  return request.auth != null && request.auth.uid == uid;
+}
+
+match /kampungLifeUsers/{uid} {
+  allow read: if isKampungLifeUser(uid);
+  allow create, update: if isKampungLifeUser(uid)
+    && request.resource.data.keys().hasOnly(['uid','playerName','createdAt','updatedAt'])
+    && request.resource.data.uid == uid;
+  allow delete: if false;
+}
+
+match /kampungLifeSaves/{uid} {
+  allow read, create, update: if isKampungLifeUser(uid)
+    && request.resource.data.uid == uid
+    && request.resource.data.keys().hasOnly(['uid','updatedAt','saveData']);
+  allow delete: if false;
+}
+
+// Leaderboard dibaca publik; penulisan harus melalui Cloudflare Worker
+// yang memvalidasi skor dari sumber server, bukan dari aplikasi klien.
+match /kampungLifeLeaderboard/{uid} {
+  allow read: if true;
+  allow write: if false;
+}
+
+CATATAN:
+- Auth menggunakan Firebase Authentication Email/Password.
+- API key Web di config/firebase_config.gd adalah public client key, bukan service account.
+- Aktifkan Email/Password di Firebase Console > Authentication > Sign-in method.
+- Cloud Firestore harus aktif pada project city-fucktherules.
+- Aturan di atas belum terpasang otomatis. Publikasikan setelah menggabungkannya dan menguji aturan FTTR City yang lama.
+- Jangan pernah memasukkan service-account JSON/private key ke aplikasi Android.
