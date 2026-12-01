@@ -6,6 +6,8 @@ var camera: Camera3D
 var avatar: Node3D
 var avatar_body: MeshInstance3D
 var world_root: Node3D
+var villagers: Array[Dictionary] = []
+var camera_follow_offset := Vector3(23,30,23)
 
 func _ready() -> void:
 	_build_world()
@@ -302,6 +304,27 @@ func _build_world() -> void:
 	_add_npc(_city_pos(105,18),"#d2a14f","#46513d")
 	_add_npc(_city_pos(165,-8),"#668c9c","#514336")
 
+func _process(delta: float) -> void:
+	if is_instance_valid(avatar) and is_instance_valid(camera):
+		var focus := avatar.global_position
+		var desired := focus + camera_follow_offset
+		camera.global_position = camera.global_position.lerp(desired, clampf(delta * 2.8, 0.0, 1.0))
+		camera.look_at(focus + Vector3(0,0.7,0), Vector3.UP)
+	for villager in villagers:
+		var actor: Node3D = villager.actor
+		if not is_instance_valid(actor):
+			continue
+		var target: Vector3 = villager.target
+		var direction := target - actor.position
+		if direction.length() < 0.35:
+			var route: Array = villager.route
+			villager.target = route[randi() % route.size()]
+			direction = villager.target - actor.position
+		if direction.length() > 0.01:
+			actor.position += direction.normalized() * float(villager.speed) * delta
+			actor.rotation.y = atan2(direction.x, direction.z)
+			actor.position.y = absf(sin(Time.get_ticks_msec() * 0.008 + float(villager.phase))) * 0.035
+
 func _build_camera() -> void:
 	var environment := WorldEnvironment.new()
 	var env := Environment.new()
@@ -567,6 +590,19 @@ func _add_npc(pos: Vector3, shirt_color: String, pants_color: String) -> Node3D:
 	var g := _make_character(shirt_color,pants_color)
 	g.position = pos
 	world_root.add_child(g)
+	var route := [
+		pos,
+		pos + Vector3(2.4,0,0.8),
+		pos + Vector3(1.2,0,2.6),
+		pos + Vector3(-1.8,0,1.5)
+	]
+	villagers.append({
+		"actor": g,
+		"route": route,
+		"target": route[1],
+		"speed": 0.65,
+		"phase": randf_range(0.0,TAU)
+	})
 	return g
 
 func _make_character(shirt_color: String, pants_color: String) -> Node3D:
