@@ -256,7 +256,7 @@ func _garage() -> void:
 func _mill() -> void:
 	var batches: int = game.state.item_count("Padi") / 2
 	_row("🌾", "Padi %d • Beras %d" % [game.state.item_count("Padi"), game.state.item_count("Beras")],
-		"2 Padi → 1 Beras, ongkos %s. Beras laku %s." % [_rp(KLShopSystem.MILL_FEE), _rp(KLItems.DATA["Beras"].sell)], [
+		"2 Padi jadi 1 Beras, ongkos %s. Beras laku %s." % [_rp(KLShopSystem.MILL_FEE), _rp(KLItems.DATA["Beras"].sell)], [
 		["Giling 1", func(): return game.shop.mill(1), batches >= 1],
 		["Semua", func(): return game.shop.mill(batches), batches >= 1]])
 

@@ -203,6 +203,17 @@ func _test_game() -> void:
 		await frames(2)
 	check(g.route.is_empty() and s.stat("shift_courier") == 1, "kurir dibayar setelah 3 alamat")
 
+	# Rantai misi harus tamat lewat aksi yang tersedia (tanpa mengubah statistik).
+	s.cash = 30000000
+	g.report(g.business.upgrade())
+	for i in 12:
+		g.report(g.business.restock("Beras", 50))
+		g.life.advance(1440)
+		s.hunger = 100
+		s.thirst = 100
+	g.report("Cek misi")
+	check(g.quests.current().is_empty(), "semua misi utama tamat (berhenti di: %s)" % g.quests.current().get("title", "-"))
+
 	# Pemain tidak bisa menembus sungai atau bangunan.
 	var home := KLMap.to_world(KLMap.PLACES["Rumah"].at)
 	g.player_pos = KLMap.entrance("Rumah")
