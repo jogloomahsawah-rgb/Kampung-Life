@@ -20,12 +20,14 @@ var construction: KLConstructionSystem
 var housing: KLHousingSystem
 var transport: KLTransportSystem
 var business: KLBusinessSystem
+var freelance: KLFreelanceSystem
+var ventures: KLVentureSystem
 var quests: KLQuestSystem
 var firebase: KLFirebaseService
 var hud: KLHudUI
 var panel: KLMenuPanel
 var controls: KLMobileControls
-var minigame: KLTimingGame
+var minigame: Control
 
 var player_pos := Vector2.ZERO
 var location := ""
@@ -34,6 +36,9 @@ var route := {}
 var _autosave := 0.0
 var _ui: CanvasLayer
 var _fade: ColorRect
+
+var villager_line := ""
+var _slow := -4.0
 
 func setup(game_state: KLGameState, village: KLVillage3DView) -> void:
 	state = game_state
@@ -50,6 +55,8 @@ func _ready() -> void:
 	housing = _system(KLHousingSystem.new())
 	transport = _system(KLTransportSystem.new())
 	business = _system(KLBusinessSystem.new())
+	freelance = _system(KLFreelanceSystem.new())
+	ventures = _system(KLVentureSystem.new())
 	quests = _system(KLQuestSystem.new())
 	firebase = KLFirebaseService.new()
 	add_child(firebase)
@@ -131,6 +138,7 @@ func _process(delta: float) -> void:
 	_autosave += delta
 	if _autosave >= AUTOSAVE:
 		save()
+	_watch_speed(delta)
 	_move(delta)
 	location = KLMap.nearest_location(player_pos)
 	if not route.is_empty():
@@ -139,6 +147,17 @@ func _process(delta: float) -> void:
 	_update_guide()
 	var tracker := _tracker()
 	hud.refresh(state, farm.is_raining(), tracker[0], tracker[1])
+
+# Turunkan grafis satu tingkat bila permainan tersendat beberapa detik berturut-turut.
+func _watch_speed(delta: float) -> void:
+	if not KLSettings.auto_quality or KLSettings.quality == 0:
+		return
+	_slow = _slow + delta if Engine.get_frames_per_second() < 26 else 0.0
+	if _slow > 6.0:
+		_slow = -4.0
+		KLSettings.quality -= 1
+		apply_settings()
+		hud.toast("Grafis diturunkan ke %s agar lebih lancar." % KLSettings.QUALITY[KLSettings.quality])
 
 func _move(delta: float) -> void:
 	var direction := Vector2.ZERO
@@ -222,6 +241,7 @@ func report(message: String) -> void:
 func _after_change() -> void:
 	quests.check()
 	view.refresh_world()
+	view.mark_villagers(quests)
 	view.avatar.ride(transport.active())
 	state.changed.emit()
 
@@ -248,16 +268,18 @@ func _talk() -> void:
 	if villager.is_empty():
 		return
 	var who: String = villager.data.name
-	hud.toast("%s: “%s”" % [who, villager.data.lines.pick_random()])
+	villager_line = villager.data.lines.pick_random()
 	KLSfx.play("tap")
 	var key := "talked_" + who
 	if int(state.world_flags.get(key, 0)) != state.day:
 		state.world_flags[key] = state.day
 		state.record("talk")
+		quests.befriend(who, 3)
 		state.add_xp(5)
 		if state.stat("talk") % 3 == 0:
 			state.reputation += 1
 	_after_change()
+	open_page("warga:" + who)
 
 func start_shift() -> String:
 	var problem := career.shift_problem()
@@ -266,24 +288,51 @@ func start_shift() -> String:
 	var job: Dictionary = KLCareerSystem.JOBS[state.job_id]
 	panel.close()
 	if job.kind == "route":
-		_start_route()
+		_start_route(func(score: float): report(career.finish_shift(score)))
 		return "Antar paket ke lokasi yang ditunjuk panah!"
-	_play_timing(job.task, 4, func(score: float):
+	_play_work(job.kind, job.task, career.raise_level(state.job_id), func(score: float):
 		life.advance(180)
 		report(career.finish_shift(score)))
 	return ""
 
+func work_project(id: String) -> String:
+	var problem := freelance.problem()
+	if not problem.is_empty():
+		return problem
+	var data: Dictionary = KLFreelanceSystem.PROJECTS[id]
+	panel.close()
+	if data.kind == "route":
+		_start_route(func(score: float): report(freelance.finish_session(id, score)))
+		return "%s. Ikuti panah!" % data.task
+	_play_work(data.kind, data.task, int(data.level), func(score: float):
+		life.advance(KLFreelanceSystem.MINUTES)
+		report(freelance.finish_session(id, score)))
+	return ""
+
+func _play_work(kind: String, task: String, difficulty: int, done: Callable) -> void:
+	if kind == "timing":
+		_play_timing(task, 4, done)
+		return
+	var game := KLChoiceGame.new()
+	_ui.add_child(game)
+	game.start(task, KLChoiceGame.build_rounds(kind, difficulty))
+	_begin_minigame(game, done)
+
 func _play_timing(title: String, rounds: int, done: Callable) -> void:
-	minigame = KLTimingGame.new()
-	_ui.add_child(minigame)
-	minigame.start(title, rounds)
+	var game := KLTimingGame.new()
+	_ui.add_child(game)
+	game.start(title, rounds)
+	_begin_minigame(game, done)
+
+func _begin_minigame(game: Control, done: Callable) -> void:
+	minigame = game
 	minigame.finished.connect(func(score: float):
 		minigame = null
 		_update_pause()
 		done.call(score))
 	_update_pause()
 
-func _start_route() -> void:
+func _start_route(done: Callable) -> void:
 	var options := []
 	for place in KLMap.PLACES:
 		if not place in ["Agen Ekspedisi", "Embung", "Warungku", "Rumah"]:
@@ -296,7 +345,7 @@ func _start_route() -> void:
 		var to := KLMap.entrance(stop)
 		distance += absf(to.x - from.x) + absf(to.y - from.y)
 		from = to
-	route = {"stops": stops, "done": 0, "elapsed": 0.0, "par": distance / WALK_SPEED * 1.25 + 8.0}
+	route = {"stops": stops, "done": 0, "finish": done, "elapsed": 0.0, "par": distance / WALK_SPEED * 1.25 + 8.0}
 
 func _update_route(delta: float) -> void:
 	if not busy():
@@ -309,8 +358,9 @@ func _update_route(delta: float) -> void:
 		hud.toast("Paket %d diterima!" % route.done)
 		return
 	var score := clampf(route.par / maxf(1.0, route.elapsed), 0.2, 1.0)
+	var finish: Callable = route.finish
 	route = {}
-	report(career.finish_shift(score))
+	finish.call(score)
 
 func start_fishing() -> String:
 	if state.item_count("Umpan") < 1:
@@ -396,6 +446,9 @@ func build_here(id: String) -> String:
 
 func _on_new_day() -> void:
 	bank.on_new_day()
+	housing.on_new_day()
+	freelance.on_new_day()
+	ventures.on_new_day()
 	construction.on_new_day()
 	quests.on_new_day()
 	var raining := randf() < 0.25
@@ -419,6 +472,7 @@ func _blink() -> void:
 
 func apply_settings() -> void:
 	KLSettings.apply(get_viewport())
+	view.apply_quality(KLSettings.quality)
 	KLSettings.save_all()
 
 func save() -> bool:

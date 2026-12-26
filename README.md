@@ -5,9 +5,12 @@ Simulasi kehidupan desa 3D isometrik. Godot 4.7.2 / GDScript, renderer Compatibi
 
 ## Isi permainan
 - 13 lokasi di Desa Sukamaju dengan jalan, sungai, dan jembatan yang benar-benar membatasi gerak.
-- 18 misi utama berurutan dengan panah pemandu, ditambah 3 tugas harian.
-- 5 pekerjaan: empat dengan minigame ketepatan, satu mengantar paket keliling desa.
-- Bertani, beternak, memancing, menggiling padi, menabung, membangun, punya warung, rumah, dan kendaraan.
+- 22 misi utama berurutan dengan panah pemandu, 3 tugas harian, 18 misi sampingan dari warga, 6 misi wirausaha, dan 4 misi khusus untuk tiap pekerjaan.
+- 10 pekerjaan tetap yang tinggal dilamar (toko, restoran, tani, ternak, masjid, giling, kurir, bengkel, guru, staf desa), dengan jenjang Magang sampai Manajer.
+- 11 kerja lepas per proyek: tawaran berganti tiap hari, dikerjakan beberapa sesi, ada tenggat.
+- Wirausaha: warung sendiri dan 6 usaha lain, dari gerobak bakso sampai minimarket.
+- Pertemanan dengan warga, hadiah, perabot rumah, dan tagihan mingguan.
+- Bertani, beternak, memancing, menggiling padi, menabung, membangun, punya rumah, dan kendaraan.
 - Siang-malam, hujan, kebutuhan (energi, lapar, haus, sehat), dan biaya puskesmas kalau pingsan.
 - Simpan otomatis di perangkat; akun dan simpan cloud opsional.
 
@@ -33,6 +36,8 @@ CI menjalankan tes yang sama dan menolak build bila ada error GDScript. Push ke 
 - `scripts/app.gd` – awal aplikasi dan menu; `scripts/main.gd` – gerak, aksi, penghubung sistem.
 - `scripts/game_state.gd` – seluruh data pemain dan save.
 - `scripts/*_system.gd` – aturan per fitur. Mengembalikan pesan; awalan `!` berarti gagal.
+- `shaders/` – tanah, air, rumput, dan permukaan benda. `assets/ground/ground_map.png` dipanggang dari tata letak desa: jalankan ulang `tools/bake_ground.gd` setiap kali `village_map.gd` berubah.
+- `web/` – halaman muat, service worker offline, ikon, dan kebijakan privasi.
 - `scripts/items.gd` – semua barang dan harga.
 - `scripts/village_map.gd` – tata letak desa dan tabrakan; `village_builder.gd` – bentuk bangunannya.
 - `scripts/menu_panel.gd` – semua halaman menu.

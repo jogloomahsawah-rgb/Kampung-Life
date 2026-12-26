@@ -6,6 +6,7 @@ signal auth_error(message: String)
 signal cloud_success(message: String)
 signal cloud_error(message: String)
 signal cloud_loaded(data: Dictionary)
+signal reset_sent
 
 const AUTH_MESSAGES := {
 	"EMAIL_EXISTS": "Email sudah terdaftar. Tekan Masuk.",
@@ -49,6 +50,31 @@ func _authenticate(endpoint: String, email: String, password: String) -> void:
 	refresh_token = str(reply.data.get("refreshToken", ""))
 	user_id = str(reply.data.get("localId", ""))
 	auth_success.emit(user_id, str(reply.data.get("email", email)))
+
+func send_reset(email: String) -> void:
+	if email.strip_edges().is_empty():
+		auth_error.emit("Isi alamat email dulu, lalu tekan Lupa password.")
+		return
+	var url := "%s/accounts:sendOobCode?key=%s" % [KLFirebaseConfig.AUTH_BASE, KLFirebaseConfig.API_KEY]
+	var reply := await _send(url, HTTPClient.METHOD_POST, {"requestType": "PASSWORD_RESET", "email": email.strip_edges()})
+	if reply.code == 200 or _explain(reply) == AUTH_MESSAGES["EMAIL_NOT_FOUND"]:
+		# Jangan membocorkan apakah sebuah email terdaftar.
+		reset_sent.emit()
+	else:
+		auth_error.emit(_explain(reply))
+
+# Hanya menghapus save Kampung Life. Akun login dipakai bersama FTTR City,
+# jadi akunnya sengaja tidak ikut dihapus.
+func delete_cloud_save() -> void:
+	if user_id.is_empty() or _busy:
+		return
+	_busy = true
+	var reply := await _document(HTTPClient.METHOD_DELETE)
+	_busy = false
+	if reply.code == 200 or reply.code == 404:
+		cloud_success.emit("Data cloud Kampung Life dihapus.")
+	else:
+		cloud_error.emit("Gagal menghapus data cloud. " + _explain(reply))
 
 func save_player(data: Dictionary, quiet := false) -> void:
 	if user_id.is_empty() or _busy:

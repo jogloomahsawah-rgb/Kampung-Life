@@ -8,12 +8,23 @@ const HOMES := {
 	"luxury_house": {"name": "Rumah Mewah", "icon": "🏰", "price": 90000000, "upgrade_cost": 15000000, "max_level": 5, "comfort": 6}
 }
 
+const FURNITURE := {
+	"bed": {"name": "Kasur Empuk", "icon": "🛏", "price": 350000, "comfort": 1},
+	"fan": {"name": "Kipas Angin", "icon": "💨", "price": 250000, "comfort": 1},
+	"tv": {"name": "Televisi", "icon": "📺", "price": 1200000, "comfort": 1},
+	"sofa": {"name": "Sofa", "icon": "🛋", "price": 1800000, "comfort": 1},
+	"fridge": {"name": "Kulkas", "icon": "🧊", "price": 2500000, "comfort": 2}
+}
+const BILL_DAYS := 7
+
 var state: KLGameState
 
 func setup(s: KLGameState) -> void:
 	state = s
 	if not state.world_flags.get("house_levels") is Dictionary:
 		state.world_flags["house_levels"] = {}
+	if not state.world_flags.get("furniture") is Array:
+		state.world_flags["furniture"] = []
 	if not HOMES.has(state.home_id):
 		state.home_id = "family_house"
 
@@ -53,7 +64,39 @@ func upgrade_home() -> String:
 
 # Rumah lebih nyaman memulihkan energi dan kesehatan lebih banyak.
 func comfort() -> int:
-	return int(HOMES[state.home_id].comfort) + home_level(state.home_id) - 1
+	return int(HOMES[state.home_id].comfort) + home_level(state.home_id) - 1 + furniture_comfort()
+
+func owns(id: String) -> bool:
+	return id in state.world_flags["furniture"]
+
+func furniture_comfort() -> int:
+	var total := 0
+	for id in FURNITURE:
+		if owns(id):
+			total += int(FURNITURE[id].comfort)
+	return total
+
+func buy_furniture(id: String) -> String:
+	if not FURNITURE.has(id) or owns(id):
+		return "!Perabot ini sudah ada di rumah."
+	var data: Dictionary = FURNITURE[id]
+	if state.cash < int(data.price):
+		return "!Uang kurang. Butuh %s." % KLGameState.money(data.price)
+	state.cash -= int(data.price)
+	state.world_flags["furniture"].append(id)
+	state.record("furniture")
+	return "%s diantar ke rumahmu!" % data.name
+
+# Listrik dan air, dibayar otomatis tiap Senin pagi.
+func bill() -> int:
+	return 10000 + int(HOMES[state.home_id].comfort) * 10000 + state.world_flags["furniture"].size() * 3000
+
+func on_new_day() -> void:
+	if state.day <= 1 or (state.day - 1) % BILL_DAYS != 0:
+		return
+	var paid := mini(bill(), state.cash)
+	state.cash -= paid
+	state.toast.emit("Tagihan listrik & air mingguan: %s." % KLGameState.money(paid))
 
 func sleep_energy() -> int:
 	return mini(100, 75 + comfort() * 5)

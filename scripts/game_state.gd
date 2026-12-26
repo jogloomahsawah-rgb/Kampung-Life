@@ -143,20 +143,30 @@ func _dict(value: Variant) -> Dictionary:
 	return value if value is Dictionary else {}
 
 func has_save() -> bool:
-	return FileAccess.file_exists(save_path)
+	return FileAccess.file_exists(save_path) or FileAccess.file_exists(save_path + ".bak")
 
 func save_local() -> bool:
-	var f := FileAccess.open(save_path, FileAccess.WRITE)
+	# Tulis ke file sementara dulu; save lama yang masih sehat menjadi cadangan.
+	var draft := save_path + ".new"
+	var f := FileAccess.open(draft, FileAccess.WRITE)
 	if f == null:
 		return false
-	f.store_string(JSON.stringify(to_dict()))
+	var stored := f.store_string(JSON.stringify(to_dict()))
 	f.close()
-	return true
+	if not stored:
+		return false
+	if not _read(save_path).is_empty():
+		DirAccess.rename_absolute(save_path, save_path + ".bak")
+	return DirAccess.rename_absolute(draft, save_path) == OK
 
 func read_local() -> Dictionary:
-	if not has_save():
+	var data := _read(save_path)
+	return data if not data.is_empty() else _read(save_path + ".bak")
+
+func _read(path: String) -> Dictionary:
+	if not FileAccess.file_exists(path):
 		return {}
-	var f := FileAccess.open(save_path, FileAccess.READ)
+	var f := FileAccess.open(path, FileAccess.READ)
 	if f == null:
 		return {}
 	var parsed: Variant = JSON.parse_string(f.get_as_text())

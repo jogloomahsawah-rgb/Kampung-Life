@@ -7,6 +7,8 @@ const CREAM := Color("#efe3c8")
 const TILE := Color("#b5543a")
 const GLASS := Color("#8fc3cc")
 const STONE := Color("#c9bda3")
+const LAMPS := [Vector2(-58, -26), Vector2(-19, -1.5), Vector2(18, -26), Vector2(43, 42), Vector2(80, -26), Vector2(-19, 42), Vector2(104, 42),
+	Vector2(159, -26), Vector2(159, 42), Vector2(213, -26), Vector2(213, 6), Vector2(-100, -1.5), Vector2(-58, 42), Vector2(112, 6)]
 const LEAF: Array[Color] = [Color("#4f8a45"), Color("#5f9c4c"), Color("#3f7a42")]
 
 static func v3(p: Vector2, y := 0.0) -> Vector3:
@@ -33,7 +35,9 @@ static func build_static(k: KLMeshKit) -> void:
 	var walls := [Color("#dfe3c4"), Color("#e8c9a6"), Color("#c9dbe0")]
 	for i in KLMap.NEIGHBOURS.size():
 		k.origin = v3(KLMap.to_world(KLMap.NEIGHBOURS[i]))
-		house(k, Vector2(5.2, 3.8), 2.4, walls[i], [TILE, Color("#7c5a45"), Color("#5f7480")][i])
+		house(k, Vector2(5.2, 3.8), 2.4, walls[i], [TILE, Color("#8a6248"), Color("#5f7f92")][i])
+		fence(k, Vector3(-3.2, 0, 3.6), Vector3(-0.8, 0, 3.6))
+		fence(k, Vector3(0.8, 0, 3.6), Vector3(3.2, 0, 3.6))
 		_garden(k, Vector3(-1.6, 0, 2.7))
 	k.origin = v3(KLMap.to_world(KLMap.FIELD))
 	_football(k)
@@ -48,43 +52,23 @@ static func build_static(k: KLMeshKit) -> void:
 	_street_furniture(k)
 
 static func _roads(k: KLMeshKit) -> void:
-	var asphalt := Color("#5b5f60")
-	var dirt := Color("#d2b98c")
-	var z0 := KLMap.to_world(Vector2(0, -58)).y
-	var z1 := KLMap.to_world(Vector2(0, 47.5)).y
-	for x in KLMap.ROADS_X:
-		var wx := KLMap.to_world(Vector2(x, 0)).x
-		var main: bool = x in KLMap.MAIN_ROADS_X
-		var half := KLMap.road_half(x)
-		k.box(Vector3(wx, 0.0, (z0 + z1) * 0.5), Vector3(half * 2, 0.07, z1 - z0 + half * 2), asphalt if main else dirt)
+	# Permukaan jalan ada di shader tanah; di sini hanya marka.
 	for road in KLMap.ROADS_Z:
+		if not road[3]:
+			continue
 		var a := KLMap.to_world(Vector2(road[1], road[0]))
 		var b := KLMap.to_world(Vector2(road[2], road[0]))
-		var width := 1.9 if road[3] else 1.3
-		k.box(Vector3((a.x + b.x) * 0.5, 0.006, a.y), Vector3(b.x - a.x + 1.3, 0.07, width), asphalt if road[3] else dirt)
-		if road[3]:
-			var x := a.x + 1.0
-			while x < b.x:
-				k.box(Vector3(x, 0.045, a.y), Vector3(0.7, 0.01, 0.08), Color("#d9d5c4"))
-				x += 2.2
+		var x := a.x + 1.0
+		while x < b.x:
+			k.box(Vector3(x, 0.0, a.y), Vector3(0.7, 0.03, 0.08), Color("#fffbe8"))
+			x += 2.2
 
 static func _river(k: KLMeshKit) -> void:
-	for i in KLMap.RIVER.size() - 1:
-		var a := v3(KLMap.to_world(KLMap.RIVER[i]))
-		var b := v3(KLMap.to_world(KLMap.RIVER[i + 1]))
-		var d := b - a
-		var pieces := maxi(1, int(d.length() / 14.0))
-		var yaw := rad_to_deg(atan2(d.x, d.z))
-		for n in pieces:
-			var mid := a.lerp(b, (n + 0.5) / pieces)
-			var length := d.length() / pieces
-			k.box(mid + Vector3(0, -0.02, 0), Vector3(2.6, 0.06, length + 0.5), Color("#a99a6c"), Vector3(0, yaw, 0))
-			k.box(mid + Vector3(0, 0.0, 0), Vector3(KLMap.RIVER_HALF * 2, 0.06, length + 0.3), Color("#4d9db4"), Vector3(0, yaw, 0), "water")
 	for x in KLMap.ROADS_X:
 		var wx := KLMap.to_world(Vector2(x, 0)).x
 		var z := KLMap.river_z(wx)
 		var half := KLMap.BRIDGE_HALF
-		k.box(Vector3(wx, 0.06, z), Vector3(half * 2, 0.12, 3.6), Color("#b08a5b"))
+		k.box(Vector3(wx, 0.06, z), Vector3(half * 2, 0.12, 3.6), Color("#b08a5b"), Vector3.ZERO, "wood")
 		for n in 6:
 			k.box(Vector3(wx, 0.125, z - 1.5 + n * 0.6), Vector3(half * 2, 0.02, 0.06), WOOD)
 		for side in [-half, half]:
@@ -92,19 +76,57 @@ static func _river(k: KLMeshKit) -> void:
 			for dz in [-1.7, 0.0, 1.7]:
 				k.box(Vector3(wx + side, 0.35, z + dz), Vector3(0.12, 0.6, 0.12), WOOD)
 
-static func house(k: KLMeshKit, size: Vector2, height: float, wall: Color, roof_color: Color) -> void:
+static func house(k: KLMeshKit, size: Vector2, height: float, wall: Color, roof_color: Color, planks := false) -> void:
 	var w := size.x
 	var d := size.y
+	var trim := Color("#fbf4e2")
+	var top := 0.2 + height
 	k.box(Vector3(0, 0.1, 0.25), Vector3(w + 0.5, 0.2, d + 1.0), STONE)
-	k.box(Vector3(0, 0.2 + height * 0.5, 0), Vector3(w, height, d), wall)
-	k.box(Vector3(0, 0.35, 0), Vector3(w + 0.06, 0.35, d + 0.06), wall.darkened(0.25))
-	k.roof(Vector3(0, 0.2 + height + 0.65, 0), Vector3(w + 0.9, 1.3, d + 1.1), roof_color)
-	k.box(Vector3(0, 0.2 + height + 1.3, 0), Vector3(w + 0.95, 0.12, 0.2), roof_color.darkened(0.2))
-	k.box(Vector3(0, 1.15, d * 0.5 + 0.02), Vector3(0.95, 1.9, 0.08), WOOD)
-	k.ball(Vector3(0.32, 1.1, d * 0.5 + 0.09), 0.05, Color("#e0c060"))
+	k.box(Vector3(0, 0.08, d * 0.5 + 0.9), Vector3(1.5, 0.12, 0.45), STONE.darkened(0.1))
+	k.box(Vector3(0, 0.2 + height * 0.5, 0), Vector3(w, height, d), wall, Vector3.ZERO, "wood" if planks else "wall")
+	k.box(Vector3(0, 0.42, 0), Vector3(w + 0.08, 0.45, d + 0.08), Color("#a98f73"), Vector3.ZERO, "wall")
+	for x in [-w * 0.5, w * 0.5]:
+		for z in [-d * 0.5, d * 0.5]:
+			k.box(Vector3(x, 0.2 + height * 0.5, z), Vector3(0.18, height, 0.18), trim if not planks else WOOD)
+	# Dinding segitiga di bawah atap, lalu dua bidang atap yang menjorok.
+	k.add("prism", Vector3(0, top + 0.62, 0), Vector3(d + 0.1, 1.24, w), wall.lightened(0.08), Vector3(0, 90, 0), "wood" if planks else "wall")
+	var run := d * 0.5 + 0.62
+	var slope := atan2(1.36, d * 0.5 + 0.05)
+	var length := run / cos(slope) + 0.12
+	for side in [-1.0, 1.0]:
+		var middle := Vector3(0, top + 1.36 - sin(slope) * length * 0.5 + 0.06, side * cos(slope) * length * 0.5)
+		k.box(middle, Vector3(w + 0.95, 0.13, length), roof_color, Vector3(rad_to_deg(slope) * side, 0, 0), "roof")
+		for x in [-w * 0.5 - 0.48, w * 0.5 + 0.48]:
+			k.box(Vector3(x, middle.y - 0.05, middle.z), Vector3(0.09, 0.2, length), trim, Vector3(rad_to_deg(slope) * side, 0, 0))
+		k.box(Vector3(0, top + 1.36 - sin(slope) * length + 0.03, side * cos(slope) * length), Vector3(w + 0.95, 0.12, 0.1), trim.darkened(0.12))
+	k.add("cylinder", Vector3(0, top + 1.42, 0), Vector3(0.13, w + 1.0, 0.13), roof_color.darkened(0.18), Vector3(0, 0, 90))
+	k.box(Vector3(w * 0.5 + 0.02, top + 0.5, 0), Vector3(0.1, 0.45, 0.45), WOOD.darkened(0.2))
+	# Pintu, kanopi kecil, dan lampu teras.
+	k.box(Vector3(0, 1.2, d * 0.5 + 0.03), Vector3(1.2, 2.1, 0.1), trim)
+	k.box(Vector3(0, 1.15, d * 0.5 + 0.07), Vector3(0.95, 1.95, 0.1), WOOD, Vector3.ZERO, "wood")
+	k.ball(Vector3(0.32, 1.1, d * 0.5 + 0.14), 0.05, Color("#e0c060"))
+	k.box(Vector3(0, 2.36, d * 0.5 + 0.35), Vector3(1.6, 0.08, 0.75), roof_color, Vector3(16, 0, 0), "roof")
+	k.ball(Vector3(0.78, 2.0, d * 0.5 + 0.12), 0.09, Color("#fff0c4"), "glow")
 	for x in [-w * 0.3, w * 0.3]:
-		window(k, Vector3(x, 1.45, d * 0.5 + 0.02))
-	window(k, Vector3(w * 0.5 + 0.02, 1.45, 0), true)
+		window(k, Vector3(x, 1.5, d * 0.5 + 0.02))
+		if w > 4.5:
+			_flower_box(k, Vector3(x, 0.95, d * 0.5 + 0.18))
+	window(k, Vector3(w * 0.5 + 0.02, 1.5, 0), true)
+
+static func _flower_box(k: KLMeshKit, at: Vector3) -> void:
+	k.box(at, Vector3(1.1, 0.16, 0.22), WOOD)
+	for i in 5:
+		k.add("blob", at + Vector3(-0.42 + i * 0.21, 0.13, 0), Vector3.ONE * 0.12, LEAF[i % 3], Vector3.ZERO, "leaf")
+		k.ball(at + Vector3(-0.42 + i * 0.21, 0.24, 0.05), 0.055, [Color("#ef6a5a"), Color("#ffd25e"), Color("#f4a4c4")][i % 3])
+
+static func fence(k: KLMeshKit, from: Vector3, to: Vector3) -> void:
+	var d := to - from
+	var yaw := rad_to_deg(atan2(-d.z, d.x))
+	var count := maxi(2, int(d.length() / 0.36))
+	for i in count + 1:
+		k.box(from + d * i / count + Vector3(0, 0.34, 0), Vector3(0.13, 0.68, 0.06), Color("#f3ead6"), Vector3(0, yaw, 0))
+	for y in [0.22, 0.5]:
+		k.box((from + to) * 0.5 + Vector3(0, y, 0), Vector3(d.length(), 0.07, 0.04), Color("#e2d6bd"), Vector3(0, yaw, 0))
 
 static func window(k: KLMeshKit, at: Vector3, side := false) -> void:
 	var frame := Vector3(0.08, 1.0, 1.15) if side else Vector3(1.15, 1.0, 0.08)
@@ -128,7 +150,7 @@ static func _food_stall(k: KLMeshKit) -> void:
 
 static func _market(k: KLMeshKit) -> void:
 	k.box(Vector3(0, 0.08, 0), Vector3(9.0, 0.16, 6.0), STONE)
-	k.box(Vector3(0, 1.5, -2.4), Vector3(8.4, 2.7, 0.2), Color("#e4d3a5"))
+	k.box(Vector3(0, 1.5, -2.4), Vector3(8.4, 2.7, 0.2), Color("#e4d3a5"), Vector3.ZERO, "wall")
 	for x in [-4.0, -1.35, 1.35, 4.0]:
 		for z in [-2.2, 2.3]:
 			k.pole(Vector3(x, 1.5, z), 0.1, 2.9, WOOD)
@@ -136,7 +158,7 @@ static func _market(k: KLMeshKit) -> void:
 	var produce := [Color("#d94f3a"), Color("#eab23f"), Color("#6aa84f"), Color("#e98a3a"), Color("#8e5aa0")]
 	for stall in 3:
 		var x := -2.7 + stall * 2.7
-		k.box(Vector3(x, 0.55, 1.9), Vector3(2.2, 0.8, 1.0), Color("#a5764a"))
+		k.box(Vector3(x, 0.55, 1.9), Vector3(2.2, 0.8, 1.0), Color("#a5764a"), Vector3.ZERO, "wood")
 		for n in 10:
 			k.ball(Vector3(x - 0.8 + (n % 5) * 0.4, 1.05, 1.7 + (n / 5) * 0.4), 0.17, produce[(stall + n / 5 * 2) % 5])
 
@@ -151,7 +173,7 @@ static func _hall(k: KLMeshKit) -> void:
 
 static func _workshop(k: KLMeshKit) -> void:
 	k.box(Vector3(0, 0.07, 0.3), Vector3(7.4, 0.14, 5.4), Color("#a9aca8"))
-	k.box(Vector3(0, 1.7, -0.6), Vector3(7.0, 3.2, 3.6), Color("#7fa0ae"))
+	k.box(Vector3(0, 1.7, -0.6), Vector3(7.0, 3.2, 3.6), Color("#7fa0ae"), Vector3.ZERO, "wall")
 	k.box(Vector3(0, 3.42, 0.1), Vector3(7.6, 0.24, 5.4), Color("#48606c"))
 	k.box(Vector3(-1.4, 1.35, 1.22), Vector3(3.0, 2.5, 0.1), Color("#34444b"))
 	window(k, Vector3(2.0, 1.7, 1.22))
@@ -167,14 +189,14 @@ static func _courier(k: KLMeshKit) -> void:
 		k.box(Vector3(-2.2 + (i % 3) * 0.62, 0.45 + (i / 3) * 0.5, 2.15), Vector3(0.55, 0.48, 0.5), Color("#c4935a") if i % 2 == 0 else Color("#ab7a45"))
 
 static func _mill(k: KLMeshKit) -> void:
-	house(k, Vector2(6.4, 4.0), 3.0, Color("#c7a878"), Color("#6d5442"))
+	house(k, Vector2(6.4, 4.0), 3.0, Color("#c7a878"), Color("#80604a"), true)
 	k.pole(Vector3(-2.2, 4.2, -0.8), 0.3, 3.0, Color("#8d9394"))
 	for i in 5:
 		k.add("sphere", Vector3(1.7 + (i % 3) * 0.6, 0.42 + (i / 3) * 0.42, 2.4), Vector3(0.36, 0.28, 0.3), Color("#e9dcb8"))
 
 static func _barn(k: KLMeshKit) -> void:
 	k.box(Vector3(0, 0.05, 0.6), Vector3(7.0, 0.1, 4.6), Color("#b99f68"))
-	k.box(Vector3(0, 0.9, -1.0), Vector3(6.2, 1.6, 0.16), Color("#a8743f"))
+	k.box(Vector3(0, 0.9, -1.0), Vector3(6.2, 1.6, 0.16), Color("#a8743f"), Vector3.ZERO, "wood")
 	for x in [-3.0, 0.0, 3.0]:
 		for z in [-1.0, 1.0]:
 			k.box(Vector3(x, 1.0, z), Vector3(0.16, 2.0, 0.16), WOOD)
@@ -185,7 +207,7 @@ static func _barn(k: KLMeshKit) -> void:
 static func _mosque(k: KLMeshKit) -> void:
 	var green := Color("#2f8262")
 	k.box(Vector3(0, 0.15, 0.2), Vector3(7.8, 0.3, 7.2), Color("#e9e2d0"))
-	k.box(Vector3(0, 1.9, -0.3), Vector3(6.6, 3.3, 5.4), Color("#f6f1e4"))
+	k.box(Vector3(0, 1.9, -0.3), Vector3(6.6, 3.3, 5.4), Color("#f6f1e4"), Vector3.ZERO, "wall")
 	k.box(Vector3(0, 3.65, -0.3), Vector3(7.2, 0.25, 6.0), green)
 	k.pole(Vector3(0, 4.0, -0.3), 1.9, 0.6, Color("#f6f1e4"))
 	k.ball(Vector3(0, 4.4, -0.3), 1.75, Color("#e0b950"))
@@ -198,7 +220,7 @@ static func _mosque(k: KLMeshKit) -> void:
 	k.add("cone", Vector3(3.3, 7.2, 2.2), Vector3(0.5, 1.1, 0.5), green)
 
 static func _school(k: KLMeshKit) -> void:
-	house(k, Vector2(10.0, 4.0), 2.8, Color("#f5efdc"), Color("#c2492f"))
+	house(k, Vector2(10.0, 4.0), 2.8, Color("#f5efdc"), Color("#a8523c"))
 	k.box(Vector3(0, 0.75, 2.04), Vector3(10.02, 0.6, 0.06), Color("#c94f3a"))
 	for x in [-1.6, 1.6]:
 		window(k, Vector3(x, 1.65, 2.02))
@@ -207,9 +229,7 @@ static func _school(k: KLMeshKit) -> void:
 	k.box(Vector3(-4.95, 3.78, 2.6), Vector3(0.85, 0.27, 0.04), Color("#ffffff"))
 
 static func _pond(k: KLMeshKit) -> void:
-	k.add("cylinder", Vector3(0, 0.02, 0), Vector3(5.1, 0.12, 3.4), Color("#a99a6c"))
-	k.add("cylinder", Vector3(0, 0.05, 0), Vector3(4.6, 0.12, 2.9), Color("#4798b3"), Vector3.ZERO, "water")
-	k.box(Vector3(0, 0.2, 2.6), Vector3(1.4, 0.12, 2.4), Color("#a87c4d"))
+	k.box(Vector3(0, 0.2, 2.6), Vector3(1.4, 0.12, 2.4), Color("#a87c4d"), Vector3.ZERO, "wood")
 	for x in [-0.6, 0.6]:
 		for z in [1.6, 3.6]:
 			k.pole(Vector3(x, 0.25, z), 0.08, 0.6, WOOD)
@@ -249,7 +269,7 @@ static func _volley(k: KLMeshKit) -> void:
 static func _garden(k: KLMeshKit, at: Vector3) -> void:
 	k.box(at + Vector3(0, 0.05, 0), Vector3(2.0, 0.1, 0.8), Color("#7d6244"))
 	for i in 5:
-		k.ball(at + Vector3(-0.8 + i * 0.4, 0.26, 0), 0.19, LEAF[i % 3])
+		k.ball(at + Vector3(-0.8 + i * 0.4, 0.26, 0), 0.19, LEAF[i % 3], "leaf")
 		k.ball(at + Vector3(-0.8 + i * 0.4, 0.46, 0.05), 0.08, [Color("#e8694f"), Color("#f0c14a"), Color("#e58fb0")][i % 3])
 
 static func _bench(k: KLMeshKit, at: Vector3) -> void:
@@ -258,26 +278,52 @@ static func _bench(k: KLMeshKit, at: Vector3) -> void:
 		k.box(at + Vector3(x, 0.22, 0), Vector3(0.1, 0.42, 0.4), Color("#4b5450"))
 
 static func tree(k: KLMeshKit, at: Vector3, size := 1.0, kind := 0) -> void:
-	k.pole(at + Vector3(0, 0.9 * size, 0), 0.16 * size, 1.8 * size, Color("#7b5638"))
-	if kind == 1: # kelapa
-		k.pole(at + Vector3(0, 2.2 * size, 0), 0.13 * size, 3.4 * size, Color("#8c6b48"))
-		for i in 7:
-			var angle := i * 360.0 / 7.0
+	var bark := Color("#7d5a3c")
+	if kind == 1: # kelapa: batang melengkung, pelepah bertingkat
+		var top := at
+		for i in 6:
+			top = at + Vector3(sin(i * 0.22) * 0.35, 0.35 + i * 0.62, 0) * size
+			k.pole(top, (0.19 - i * 0.012) * size, 0.7 * size, bark.lightened(0.08 * (i % 2)), Vector3(0, 0, -6), "wood")
+		for i in 9:
+			var angle := i * 40.0 + 12.0
 			var direction := Vector3(sin(deg_to_rad(angle)), 0, cos(deg_to_rad(angle)))
-			k.box(at + Vector3(0, 3.85 * size, 0) + direction * 0.75 * size, Vector3(0.34, 0.05, 1.7) * size, LEAF[i % 3], Vector3(22, angle, 0))
-		k.ball(at + Vector3(0.18, 3.65, 0.12) * size, 0.16 * size, Color("#7a8f3e"))
+			var tint: Color = LEAF[i % 3]
+			k.box(top + (direction * 0.5 + Vector3(0, 0.5, 0)) * size, Vector3(0.4, 0.05, 1.05) * size, tint, Vector3(-12, angle, 0), "leaf")
+			k.box(top + (direction * 1.36 + Vector3(0, 0.4, 0)) * size, Vector3(0.34, 0.05, 0.9) * size, tint.lightened(0.05), Vector3(26, angle, 0), "leaf")
+			k.box(top + (direction * 1.95 + Vector3(0, 0.02, 0)) * size, Vector3(0.18, 0.05, 0.6) * size, tint.lightened(0.1), Vector3(50, angle, 0), "leaf")
+		for i in 3:
+			k.ball(top + Vector3(sin(i * 2.1) * 0.2, 0.22, cos(i * 2.1) * 0.2) * size, 0.15 * size, Color("#8aa044"))
 		return
-	k.ball(at + Vector3(0, 2.5 * size, 0), 1.05 * size, LEAF[0])
-	k.ball(at + Vector3(-0.6, 2.2, 0.3) * size, 0.72 * size, LEAF[1])
-	k.ball(at + Vector3(0.6, 2.35, 0.1) * size, 0.7 * size, LEAF[2])
-	k.ball(at + Vector3(0.1, 3.1, 0.1) * size, 0.62 * size, LEAF[1])
+	k.add("cone", at + Vector3(0, 0.3, 0) * size, Vector3(0.36, 0.7, 0.36) * size, bark, Vector3.ZERO, "wood")
+	k.pole(at + Vector3(0, 0.95 * size, 0), 0.15 * size, 1.9 * size, bark, Vector3.ZERO, "wood")
+	if kind == 2: # pisang
+		for i in 8:
+			var angle := i * 45.0
+			var direction := Vector3(sin(deg_to_rad(angle)), 0, cos(deg_to_rad(angle)))
+			k.add("blob", at + (direction * 0.72 + Vector3(0, 2.15 + (i % 2) * 0.3, 0)) * size, Vector3(0.24, 0.05, 0.95) * size, Color("#7dbb4a"), Vector3(14, angle, 0), "leaf")
+		k.add("capsule", at + Vector3(0.28, 1.6, 0.28) * size, Vector3(0.3, 0.24, 0.3) * size, Color("#f0cc4a"))
+		return
+	var base: Color = [LEAF[0], Color("#6a9f3f"), Color("#4a8f58")][int(absf(at.x * 3.0 + at.z)) % 3]
+	for clump in [[0.0, 2.55, 0.0, 1.05], [-0.72, 2.2, 0.28, 0.72], [0.7, 2.3, 0.15, 0.74], [0.1, 2.15, 0.72, 0.66], [-0.1, 2.3, -0.7, 0.7], [0.12, 3.25, 0.05, 0.7], [-0.45, 2.95, 0.3, 0.52]]:
+		k.add("blob", at + Vector3(clump[0], clump[1], clump[2]) * size, Vector3(1.0, 0.86, 1.0) * clump[3] * size, base.lightened(clump[1] * 0.05 - 0.1), Vector3(0, clump[0] * 90, 0), "leaf")
+	if int(absf(at.x)) % 4 == 0: # mangga
+		for i in 6:
+			k.ball(at + Vector3(cos(i * 1.1) * 0.95, 1.95 + (i % 3) * 0.35, sin(i * 1.1) * 0.95) * size, 0.1 * size, Color("#f2a83c"))
+
+static func bush(k: KLMeshKit, at: Vector3, size: float, flowers: bool) -> void:
+	for i in 3:
+		k.add("blob", at + Vector3(cos(i * 2.1) * 0.24, 0.2, sin(i * 2.1) * 0.24) * size, Vector3(0.36, 0.32, 0.36) * size, LEAF[i], Vector3.ZERO, "leaf")
+	if flowers:
+		var tint: Color = [Color("#ff7d6b"), Color("#ffd65c"), Color("#f7a8cf"), Color("#ffffff")][int(absf(at.x)) % 4]
+		for i in 6:
+			k.ball(at + Vector3(cos(i * 1.05) * 0.4, 0.34 + (i % 2) * 0.12, sin(i * 1.05) * 0.4) * size, 0.065, tint)
 
 static func _vegetation(k: KLMeshKit) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 21
 	var trees := KLMap.trees()
 	for i in trees.size():
-		tree(k, v3(trees[i]), rng.randf_range(0.85, 1.15), 1 if i % 4 == 3 else 0)
+		tree(k, v3(trees[i]), rng.randf_range(0.85, 1.15), [0, 0, 2, 1][i % 4])
 	# Hutan pinggir desa supaya batas peta terasa alami.
 	for i in 120:
 		var x := rng.randf_range(-84, 84)
@@ -287,19 +333,30 @@ static func _vegetation(k: KLMeshKit) -> void:
 			z = rng.randf_range(-22, 22)
 		if KLMap.river_distance(Vector2(x, z)) > 2.5:
 			tree(k, Vector3(x, 0, z), rng.randf_range(0.9, 1.5), 1 if i % 5 == 0 else 0)
-	for i in 260:
+	for i in 200:
 		var p := Vector2(rng.randf_range(-62, 62), rng.randf_range(-20, 20))
-		if KLMap.is_buildable(p, 0.3):
-			if i % 3 == 0:
-				k.ball(v3(p, 0.16), 0.26, LEAF[i % 3])
-			else:
-				k.add("cone", v3(p, 0.14), Vector3(0.1, 0.32, 0.1), Color("#79ad4e"))
-				if i % 5 == 0:
-					k.ball(v3(p, 0.3), 0.08, [Color("#f3d35b"), Color("#ee8a6a"), Color("#f4f0ea")][i % 3])
+		if not KLMap.is_buildable(p, 0.35):
+			continue
+		if i % 4 == 0:
+			k.add("blob", v3(p, 0.1), Vector3(0.34, 0.24, 0.28) * rng.randf_range(0.6, 1.2), Color("#a7a59a"), Vector3(0, i * 37, 0))
+		else:
+			bush(k, v3(p), rng.randf_range(0.7, 1.2), i % 2 == 0)
+	# Teratai & ilalang di tepi sungai.
+	for i in 90:
+		var x := rng.randf_range(-66, 66)
+		var side := 1.0 if i % 2 == 0 else -1.0
+		var z := KLMap.river_z(x) + side * rng.randf_range(1.15, 1.5)
+		if KLMap.on_bridge(Vector2(x, 0), -0.8):
+			continue
+		for n in 3:
+			var h := rng.randf_range(0.5, 0.95)
+			var at := Vector3(x + n * 0.13, h * 0.5, z + (n % 2) * 0.12)
+			k.add("cone", at, Vector3(0.05, h, 0.05), Color("#86ab4c"), Vector3(0, 0, n * 7 - 7), "leaf")
+			if n == 1:
+				k.add("capsule", at + Vector3(0, h * 0.5, 0), Vector3(0.09, 0.13, 0.09), Color("#8a5d38"))
 
 static func _street_furniture(k: KLMeshKit) -> void:
-	for city in [Vector2(-58, -26), Vector2(-19, -1.5), Vector2(18, -26), Vector2(43, 42), Vector2(80, -26), Vector2(-19, 42), Vector2(104, 42),
-			Vector2(159, -26), Vector2(159, 42), Vector2(213, -26), Vector2(213, 6), Vector2(-100, -1.5), Vector2(-58, 42), Vector2(112, 6)]:
+	for city in LAMPS:
 		var at := v3(KLMap.to_world(city))
 		k.pole(at + Vector3(0, 1.7, 0), 0.06, 3.4, Color("#46504c"))
 		k.box(at + Vector3(0.3, 3.4, 0), Vector3(0.7, 0.07, 0.07), Color("#46504c"))
@@ -336,7 +393,7 @@ static func player_home(k: KLMeshKit, home_id: String, level: int) -> void:
 				k.pole(Vector3(x, 2.2, 2.6), 0.14, 4.0, Color("#e0c26a"))
 			for x in [-1.8, 1.8]:
 				window(k, Vector3(x, 3.4, 2.12))
-		_: house(k, Vector2(5.2, 3.6), 2.3, Color("#cfa877"), Color("#8f5a40"))
+		_: house(k, Vector2(5.2, 3.6), 2.3, Color("#cfa877"), Color("#a05f42"), true)
 	if level >= 2:
 		_garden(k, Vector3(2.0, 0, 2.75))
 	if level >= 3:
@@ -369,7 +426,7 @@ static func crop(k: KLMeshKit, growth: float, watered: bool) -> void:
 	for x in 5:
 		for z in 8:
 			var at := Vector3(-0.76 + x * 0.38, 0.1 + height * 0.5, -1.5 + z * 0.43)
-			k.add("cone", at, Vector3(0.13, height, 0.13), color)
+			k.add("cone", at, Vector3(0.13, height, 0.13), color, Vector3(0, 0, (x % 3 - 1) * 5), "leaf")
 			if ripe:
 				k.ball(at + Vector3(0.05, height * 0.45, 0), 0.08, Color("#f0d06a"))
 
@@ -390,7 +447,7 @@ static func construction(k: KLMeshKit, recipe: String) -> void:
 			k.box(Vector3(0, 0.06, 0), Vector3(3.2, 0.12, 2.8), Color("#7d6244"))
 			for x in 5:
 				for z in 4:
-					k.ball(Vector3(-1.2 + x * 0.6, 0.28, -1.0 + z * 0.66), 0.22, LEAF[(x + z) % 3])
+					k.ball(Vector3(-1.2 + x * 0.6, 0.28, -1.0 + z * 0.66), 0.22, LEAF[(x + z) % 3], "leaf")
 		"kandang":
 			k.box(Vector3(0, 0.04, 0), Vector3(3.6, 0.08, 3.2), Color("#b99f68"))
 			k.box(Vector3(0, 0.8, -1.3), Vector3(3.4, 1.4, 0.14), Color("#a8743f"))
@@ -398,7 +455,7 @@ static func construction(k: KLMeshKit, recipe: String) -> void:
 				for z in [-1.3, 0.5]:
 					k.box(Vector3(x, 0.9, z), Vector3(0.14, 1.8, 0.14), WOOD)
 			k.roof(Vector3(0, 2.1, -0.4), Vector3(3.9, 0.7, 2.6), Color("#c9a558"))
-		"pondok": house(k, Vector2(3.2, 2.6), 2.0, Color("#c39461"), Color("#6f7f4a"))
+		"pondok": house(k, Vector2(3.2, 2.6), 2.0, Color("#c39461"), Color("#6f7f4a"), true)
 		"toko":
 			house(k, Vector2(3.6, 2.8), 2.2, Color("#dfb06d"), Color("#b0563c"))
 			_awning(k, 2.1, 1.95, 3.4, Color("#e0a32f"), CREAM)

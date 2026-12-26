@@ -23,6 +23,8 @@ func _run() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SAVE))
 	_test_money()
 	_test_save()
+	_test_backup()
+	_test_ground()
 	_test_map()
 	_test_economy()
 	await _test_game()
@@ -36,6 +38,35 @@ func _test_money() -> void:
 	check(KLGameState.money(1250000) == "Rp1.250.000", "format jutaan")
 	check(KLGameState.money(950) == "Rp950", "format ratusan")
 	check(KLGameState.money(-1000) == "-Rp1.000", "format negatif")
+
+func _test_backup() -> void:
+	var a := KLGameState.new()
+	a.save_path = "user://test_backup.json"
+	a.cash = 111
+	check(a.save_local(), "save pertama")
+	a.cash = 222
+	check(a.save_local(), "save kedua")
+	check(int(a.read_local().cash) == 222, "save terbaru dipakai")
+	var f := FileAccess.open(a.save_path, FileAccess.WRITE)
+	f.store_string("{rusak")
+	f.close()
+	check(a.load_local() and a.cash == 111, "save rusak memakai cadangan")
+	check(a.save_local() and int(a._read(a.save_path + ".bak").cash) == 111, "file rusak tidak menimpa cadangan")
+	for ending in ["", ".bak"]:
+		DirAccess.remove_absolute(a.save_path + ending)
+	a.free()
+
+func _test_ground() -> void:
+	# Peta tanah dipanggang; tes ini gagal bila tata letak berubah tanpa memanggang ulang.
+	var map: Image = (load("res://assets/ground/ground_map.png") as Texture2D).get_image()
+	for i in 200:
+		var x := -64.0 + i * 0.64
+		var uv := Vector2(x, KLMap.river_z(x)) / Vector2(136, 48) + Vector2(0.5, 0.5)
+		var m := map.get_pixelv(Vector2i(uv * Vector2(map.get_size())))
+		if m.b > 0.45:
+			check(false, "sungai di peta tanah cocok dengan KLMap")
+			return
+	check(true, "sungai di peta tanah cocok dengan KLMap")
 
 func _test_save() -> void:
 	var a := KLGameState.new()
@@ -103,6 +134,15 @@ func _test_economy() -> void:
 	for quest in KLQuestSystem.MAIN:
 		check(quest.at in KLMap.location_names() + ["", "job"], "lokasi misi %s ada" % quest.title)
 
+# Bermain seperti pemain yang teliti.
+func play(game: Control) -> void:
+	if game is KLTimingGame:
+		if absf(game.marker() - game._zone) < 0.03:
+			game.hit()
+	elif game.ready_to_pick():
+		for option in game.rounds[game._round].answer:
+			game.pick(option)
+
 func _test_game() -> void:
 	var app: Node = load("res://scenes/main.tscn").instantiate()
 	root.add_child(app)
@@ -134,8 +174,7 @@ func _test_game() -> void:
 	check(is_instance_valid(g.minigame), "minigame shift muncul")
 	var guard := 0
 	while is_instance_valid(g.minigame) and guard < 4000:
-		if absf(g.minigame.marker() - g.minigame._zone) < 0.03:
-			g.minigame.hit()
+		play(g.minigame)
 		await process_frame
 		guard += 1
 	check(s.stat("shift") == 1 and s.cash > cash + 60000, "shift dibayar")
@@ -167,7 +206,7 @@ func _test_game() -> void:
 	s.cash = 40000000
 	for message in [g.business.build_warung(), g.business.upgrade(), g.business.hire(), g.business.restock("Beras", 20),
 			g.livestock.buy_animal("chicken"), g.shop.buy("Pakan Ayam", 2), g.livestock.feed_all(), g.transport.buy("bicycle"),
-			g.bank.deposit(500000), g.housing.upgrade_home(), g.housing.buy_home("small_house"), g.construction.buy_land("small_land"),
+			g.bank.deposit(500000), g.housing.upgrade_home(), g.housing.buy_home("small_house"), g.housing.buy_furniture("tv"), g.housing.buy_furniture("bed"), g.construction.buy_land("small_land"),
 			g.shop.buy("Kayu", 40), g.shop.buy("Batu", 20)]:
 		check(not message.begins_with("!"), message)
 		g.report(message)
@@ -185,7 +224,7 @@ func _test_game() -> void:
 	check(s.bank > 500000, "bunga tabungan")
 
 	# Semua halaman harus bisa digambar dengan data terisi.
-	for page in KLMenuPanel.KEEPERS.keys() + ["bag", "quests", "travel", "phone", "build", "profile", "settings", "job"]:
+	for page in KLMenuPanel.KEEPERS.keys() + ["bag", "quests", "travel", "phone", "build", "profile", "settings", "job", "jobs", "ventures"]:
 		g.open_page(page)
 		await process_frame
 		check(g.panel._list.get_child_count() > 0, "halaman %s berisi" % page)
@@ -203,6 +242,76 @@ func _test_game() -> void:
 		await frames(2)
 	check(g.route.is_empty() and s.stat("shift_courier") == 1, "kurir dibayar setelah 3 alamat")
 
+	# Sapa warga sungguhan, lalu bantu satu permintaan.
+	g.panel.close()
+	s.hour = 10
+	var actor: Dictionary = g.view.villagers[0]
+	g.player_pos = Vector2(actor.actor.position.x, actor.actor.position.z)
+	g._talk()
+	var who_near: String = g.panel.page.trim_prefix("warga:")
+	check(g.panel.page.begins_with("warga:"), "menyapa membuka halaman warga")
+	g.report(g.quests.accept_side(who_near))
+	for item in g.quests.side_quest(who_near).items:
+		s.add_item(item, g.quests.side_quest(who_near).items[item])
+	g.report(g.quests.finish_side(who_near))
+	check(s.stat("side") == 1, "permintaan warga selesai")
+	g.panel.close()
+
+	# Kerja lepas: setiap proyek bisa diambil, dikerjakan, dan dibayar.
+	s.level = 5
+	for id in KLFreelanceSystem.PROJECTS:
+		s.world_flags["offers"] = [id]
+		check(not g.freelance.accept(id).begins_with("!"), "ambil proyek %s" % id)
+		check(not g.freelance.at_place(KLFreelanceSystem.PROJECTS[id].at).is_empty(), "proyek %s muncul di lokasinya" % id)
+		var money := s.cash
+		for session in KLFreelanceSystem.PROJECTS[id].sessions:
+			s.energy = 100
+			s.hunger = 100
+			s.thirst = 100
+			s.hour = 8
+			g.work_project(id)
+			if not g.route.is_empty():
+				for stop in g.route.stops.duplicate():
+					g._teleport(stop)
+					await frames(2)
+			guard = 0
+			while is_instance_valid(g.minigame) and guard < 4000:
+				play(g.minigame)
+				await process_frame
+				guard += 1
+		check(g.freelance.find(id).is_empty() and s.cash > money, "proyek %s dibayar" % id)
+	s.world_flags["offers"] = ["fence"]
+	g.freelance.accept("fence")
+	g.freelance.find("fence").due = s.day - 1
+	g.freelance.on_new_day()
+	check(g.freelance.active().is_empty() and g.freelance.offers().size() == 4, "lewat tenggat membatalkan proyek")
+
+	# Wirausaha: buka, urus, upgrade, pengelola, dan seluruh misinya.
+	s.cash = 400000000
+	check(KLChoiceGame.build_rounds("waiter", 0)[0].hide, "pesanan tamu harus diingat")
+	s.reputation = 0
+	check(g.ventures.open_venture("minimarket").begins_with("!"), "usaha besar butuh reputasi")
+	s.reputation = 60
+	for id in KLVentureSystem.VENTURES:
+		check(not g.ventures.open_venture(id).begins_with("!"), "buka %s" % id)
+	var fresh: int = g.ventures.daily_income("laundry")
+	g.ventures.on_new_day()
+	check(g.ventures.daily_income("laundry") < fresh, "usaha terbengkalai menurun")
+	check(s.stat("venture_income") > 0, "laba usaha masuk")
+	for id in KLVentureSystem.VENTURES:
+		s.energy = 100
+		check(not g.ventures.tend(id).begins_with("!"), "urus %s" % id)
+		check(not g.ventures.upgrade(id).begins_with("!"), "upgrade %s" % id)
+	check(g.ventures.daily_income("laundry") == fresh * 2, "upgrade menaikkan laba")
+	g.ventures.toggle_manager("laundry")
+	var purse := s.cash
+	g.ventures.on_new_day()
+	check(g.ventures.care("laundry") == 100 and s.cash > purse, "pengelola merawat usaha dan tetap untung")
+	g.report("Cek misi usaha")
+	check(g.quests.business_quest().is_empty(), "misi wirausaha tamat")
+	g.open_page("ventures")
+	g.panel.close()
+
 	# Rantai misi harus tamat lewat aksi yang tersedia (tanpa mengubah statistik).
 	s.cash = 30000000
 	g.report(g.business.upgrade())
@@ -213,6 +322,63 @@ func _test_game() -> void:
 		s.thirst = 100
 	g.report("Cek misi")
 	check(g.quests.current().is_empty(), "semua misi utama tamat (berhenti di: %s)" % g.quests.current().get("title", "-"))
+
+	# Setiap pekerjaan bisa dijalani dan seluruh misinya bisa ditamatkan.
+	s.level = 5
+	for job in KLCareerSystem.JOBS:
+		if s.job_id != job:
+			check(not g.career.apply(job).begins_with("!"), "melamar %s" % job)
+		s.energy = 100
+		s.hunger = 100
+		s.thirst = 100
+		s.hour = 9
+		var shifts := s.stat("shift_" + job)
+		g.start_shift()
+		if KLCareerSystem.JOBS[job].kind == "route":
+			for stop in g.route.stops.duplicate():
+				g._teleport(stop)
+				await frames(2)
+		guard = 0
+		while is_instance_valid(g.minigame) and guard < 4000:
+			play(g.minigame)
+			await process_frame
+			guard += 1
+		check(s.stat("shift_" + job) == shifts + 1 and s.stat("good_" + job) > 0, "shift %s selesai dengan baik" % job)
+		for i in 12:
+			g.report(g.career.finish_shift(1.0))
+		check(g.quests.job_quest().is_empty(), "misi kerja %s tamat" % job)
+		check(g.career.rank(job) == "Senior" or g.career.raise_level(job) >= 3, "jabatan %s naik" % job)
+
+	# Semua misi sampingan bisa diterima dan diselesaikan.
+	for who in KLQuestSystem.SIDE:
+		g.open_page("warga:" + who)
+		while not g.quests.side_quest(who).is_empty():
+			var quest := g.quests.side_quest(who)
+			check(not g.quests.accept_side(who).begins_with("!"), "terima %s" % quest.title)
+			check(not g.quests.side_ready(who) or quest.has("items"), "%s tidak langsung selesai" % quest.title)
+			for item in quest.get("items", {}):
+				check(KLItems.DATA.has(item), "barang %s ada" % item)
+				s.add_item(item, quest.items[item])
+			if quest.has("stat"):
+				s.record(quest.stat, quest.target)
+			g.panel.refresh()
+			check(not g.quests.finish_side(who).begins_with("!"), "selesaikan %s" % quest.title)
+	s.add_item("Roti", 1)
+	check(not g.quests.gift("Andi", "Roti").begins_with("!") and g.quests.gift("Andi", "Roti").begins_with("!"), "hadiah sekali sehari")
+	g.panel.close()
+	s.day = 7
+	s.hour = 23
+	s.minute = 59
+	var cash_before := s.cash
+	g.business.warung()["open"] = false
+	g.housing.on_new_day()
+	check(s.cash == cash_before, "tagihan tidak ditarik di hari biasa")
+	s.day = 8
+	g.housing.on_new_day()
+	check(cash_before - s.cash == g.housing.bill(), "tagihan mingguan dibayar")
+	g.business.warung()["open"] = true
+	s.hour = 10
+	s.minute = 0
 
 	# Pemain tidak bisa menembus sungai atau bangunan.
 	var home := KLMap.to_world(KLMap.PLACES["Rumah"].at)

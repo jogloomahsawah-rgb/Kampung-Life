@@ -29,6 +29,9 @@ func _ready() -> void:
 	firebase.auth_success.connect(_on_auth_success)
 	firebase.auth_error.connect(_on_error)
 	firebase.cloud_error.connect(_on_cloud_unavailable)
+	firebase.reset_sent.connect(func():
+		_set_account_buttons(true)
+		_say("Jika email terdaftar, tautan ganti password sudah dikirim. Cek juga folder spam.", KLUi.GREEN))
 	firebase.cloud_loaded.connect(_on_cloud_loaded)
 	_build()
 	_show(home_panel)
@@ -59,6 +62,9 @@ func _build() -> void:
 		play_button = _add(home_panel, "▶ Mulai bermain", func(): _show(new_panel))
 	_add(home_panel, "☁ Akun & simpan cloud", func(): _show(auth_panel), KLUi.PAPER_DARK)
 
+	_add(home_panel, "Kebijakan privasi", func(): OS.shell_open(KLSettings.PRIVACY_URL), KLUi.PAPER_DARK)
+	_centered(home_panel, "Versi %s" % ProjectSettings.get_setting("application/config/version"), 13, KLUi.MUTED)
+
 	new_panel = _group(box)
 	if state.has_save():
 		new_panel.add_child(KLUi.label("Permainan lama di perangkat ini akan ditimpa.", 15, KLUi.RED, true))
@@ -80,6 +86,7 @@ func _build() -> void:
 	_account_buttons = [
 		_add(auth_panel, "Masuk", func(): _submit(false)),
 		_add(auth_panel, "Buat akun baru", func(): _submit(true), KLUi.PAPER_DARK)]
+	_account_buttons.append(_add(auth_panel, "Lupa password", _forgot, KLUi.PAPER_DARK))
 	_add(auth_panel, "Kembali", func(): _show(home_panel), KLUi.PAPER_DARK)
 
 	cloud_panel = _group(box)
@@ -144,6 +151,11 @@ func _submit(create: bool) -> void:
 		firebase.register(email_input.text, password_input.text)
 	else:
 		firebase.login(email_input.text, password_input.text)
+
+func _forgot() -> void:
+	_say("Menghubungi server…")
+	_set_account_buttons(false)
+	firebase.send_reset(email_input.text)
 
 func _set_account_buttons(enabled: bool) -> void:
 	for b in _account_buttons:

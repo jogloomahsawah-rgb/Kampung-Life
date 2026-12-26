@@ -16,15 +16,25 @@ func build(shirt: Color, pants: Color, female := false, hat := false) -> KLChara
 	var skin := Color("#c98d63")
 	var hair := Color("#2b2320")
 	var kit := KLMeshKit.new()
-	kit.box(Vector3(0, 1.02, 0), Vector3(0.46, 0.62, 0.28), shirt)
-	kit.ball(Vector3(0, 1.62, 0), 0.25, skin)
+	kit.surface = "actor"
+	kit.add("capsule", Vector3(0, 1.02, 0), Vector3(0.5, 0.36, 0.36), shirt)
+	kit.pole(Vector3(0, 0.74, 0), 0.19, 0.1, Color("#4a3426"))
+	kit.pole(Vector3(0, 1.36, 0), 0.08, 0.14, skin)
+	kit.ball(Vector3(0, 1.64, 0), 0.27, skin)
+	kit.ball(Vector3(0, 1.6, 0.27), 0.035, skin.darkened(0.12))
+	kit.box(Vector3(0, 1.53, 0.245), Vector3(0.1, 0.022, 0.03), Color("#8c4636"))
+	for x in [-0.27, 0.27]:
+		kit.ball(Vector3(x, 1.62, 0), 0.055, skin)
 	for x in [-0.09, 0.09]:
-		kit.ball(Vector3(x, 1.64, 0.225), 0.032, hair)
+		kit.ball(Vector3(x, 1.67, 0.245), 0.037, hair)
+		kit.box(Vector3(x, 1.745, 0.245), Vector3(0.09, 0.018, 0.03), hair)
 	if female:
-		kit.add("sphere", Vector3(0, 1.66, -0.05), Vector3(0.29, 0.30, 0.27), shirt.lightened(0.25))
+		kit.add("sphere", Vector3(0, 1.66, -0.05), Vector3(0.315, 0.32, 0.29), shirt.lightened(0.25))
+		kit.add("cone", Vector3(0, 1.36, 0), Vector3(0.3, 0.34, 0.24), shirt.lightened(0.25))
 		kit.add("cone", Vector3(0, 0.66, 0), Vector3(0.34, 0.6, 0.28), pants)
 	else:
-		kit.add("sphere", Vector3(0, 1.72, -0.05), Vector3(0.265, 0.2, 0.25), hair)
+		kit.add("sphere", Vector3(0, 1.76, -0.05), Vector3(0.285, 0.2, 0.275), hair)
+		kit.add("sphere", Vector3(0.06, 1.86, 0.13), Vector3(0.18, 0.08, 0.12), hair)
 	if hat:
 		kit.add("cone", Vector3(0, 1.92, 0), Vector3(0.48, 0.24, 0.48), Color("#dcc07a"))
 	kit.commit(_body)
@@ -39,8 +49,9 @@ func _limb(at: Vector3, length: float, width: float, top: Color, tip: Color) -> 
 	pivot.position = at
 	_body.add_child(pivot)
 	var kit := KLMeshKit.new()
-	kit.box(Vector3(0, -length * 0.42, 0), Vector3(width, length * 0.84, width), top)
-	kit.box(Vector3(0, -length * 0.93, 0.02), Vector3(width, length * 0.16, width * 1.25), tip)
+	kit.surface = "actor"
+	kit.add("capsule", Vector3(0, -length * 0.42, 0), Vector3(width * 1.1, length * 0.5, width * 1.1), top)
+	kit.add("sphere", Vector3(0, -length * 0.93, 0.03), Vector3(width * 0.62, length * 0.12, width * 0.85), tip)
 	kit.commit(pivot)
 	_limbs.append(pivot)
 
@@ -74,6 +85,7 @@ func ride(vehicle: String) -> void:
 	_vehicle = Node3D.new()
 	add_child(_vehicle)
 	var kit := KLMeshKit.new()
+	kit.surface = "actor"
 	var dark := Color("#26282a")
 	if vehicle == "car":
 		KLVillageBuilder.car(kit, Color("#c8473d"))

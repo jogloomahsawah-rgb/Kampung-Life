@@ -35,6 +35,7 @@ func show_menu() -> void:
 	auth.setup(state)
 	auth.start_requested.connect(start_game)
 	add_child(auth)
+	view.show_signs(false)
 
 func _new_view() -> void:
 	if is_instance_valid(view):
@@ -48,6 +49,7 @@ func start_game() -> void:
 		return
 	if is_instance_valid(auth):
 		auth.queue_free()
+	view.show_signs(true)
 	game = KLGame.new()
 	game.name = "KampungLifeGame"
 	game.setup(state, view)

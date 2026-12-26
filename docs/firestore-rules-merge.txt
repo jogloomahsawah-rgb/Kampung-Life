@@ -20,7 +20,7 @@ match /kampungLifeSaves/{uid} {
   allow create, update: if isKampungLifeUser(uid)
     && request.resource.data.uid == uid
     && request.resource.data.keys().hasOnly(['uid','updatedAt','saveData']);
-  allow delete: if false;
+  allow delete: if isKampungLifeUser(uid); // tombol "Hapus data cloud"
 }
 
 // Leaderboard dibaca publik; penulisan harus melalui Cloudflare Worker

@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="id">
+	<head>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0">
+		<title>Kampung Life</title>
+		<meta name="description" content="Bangun hidupmu, mulai dari desa: bertani, bekerja, memancing, dan buka warung sendiri.">
+		<meta name="theme-color" content="#84b05a">
+		<meta property="og:type" content="website">
+		<meta property="og:title" content="Kampung Life">
+		<meta property="og:description" content="Bangun hidupmu, mulai dari desa.">
+		<meta property="og:image" content="https://jogloomahsawah-rgb.github.io/Kampung-Life/cover.jpg">
+		<meta name="twitter:card" content="summary_large_image">
+		<style>
+html, body, #canvas {
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+body {
+	color: white;
+	background-color: #84b05a;
+	overflow: hidden;
+	touch-action: none;
+}
+
+#canvas {
+	display: block;
+}
+
+#canvas:focus {
+	outline: none;
+}
+
+#status {
+	position: absolute;
+	left: 0;
+	right: 0;
+}
+
+#status {
+	top: 0;
+	bottom: 0;
+}
+
+#status {
+	background-color: $GODOT_SPLASH_COLOR;
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	align-items: center;
+	visibility: hidden;
+}
+
+#status {
+	font-family: ui-rounded, 'Trebuchet MS', 'Segoe UI', system-ui, sans-serif;
+	color: #fffbe8;
+	text-align: center;
+	background: linear-gradient(#a9d6e4 0 48%, #84b05a 48%);
+}
+
+#status img { width: 132px; }
+#status h1 { margin: 14px 0 2px; font-size: 38px; color: #fffbe8; text-shadow: 0 3px 0 #3f6f38; }
+#status p { margin: 0 0 22px; font-weight: 600; color: #2f4a29; }
+
+#status-progress, #status-notice { display: none; }
+
+#status-progress {
+	appearance: none;
+	width: min(280px, 70vw);
+	height: 16px;
+	border: 0;
+	border-radius: 8px;
+	overflow: hidden;
+	background: #4f7a3f;
+}
+#status-progress::-webkit-progress-bar { background: #4f7a3f; }
+#status-progress::-webkit-progress-value { background: #f4b93e; }
+#status-progress::-moz-progress-bar { background: #f4b93e; }
+
+#status-notice {
+	background-color: #5b3943;
+	border-radius: 0.5rem;
+	border: 1px solid #9b3943;
+	color: #e0e0e0;
+	font-family: 'Noto Sans', 'Droid Sans', Arial, sans-serif;
+	line-height: 1.3;
+	margin: 0 2rem;
+	overflow: hidden;
+	padding: 1rem;
+	text-align: center;
+	z-index: 1;
+}
+		</style>
+		$GODOT_HEAD_INCLUDE
+	</head>
+	<body>
+		<canvas id="canvas">
+			Browser ini tidak mendukung canvas.
+		</canvas>
+
+		<noscript>
+			Aktifkan JavaScript untuk bermain.
+		</noscript>
+
+		<div id="status">
+			<img src="index.icon.png" alt="">
+			<h1>Kampung Life</h1>
+			<p id="status-text">Memuat desa…</p>
+			<progress id="status-progress"></progress>
+			<div id="status-notice"></div>
+		</div>
+
+		<script src="$GODOT_URL"></script>
+		<script>
+const GODOT_CONFIG = $GODOT_CONFIG;
+const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
+const engine = new Engine(GODOT_CONFIG);
+
+(function () {
+	const statusOverlay = document.getElementById('status');
+	const statusProgress = document.getElementById('status-progress');
+	const statusNotice = document.getElementById('status-notice');
+
+	let initializing = true;
+	let statusMode = '';
+
+	function setStatusMode(mode) {
+		if (statusMode === mode || !initializing) {
+			return;
+		}
+		if (mode === 'hidden') {
+			statusOverlay.remove();
+			initializing = false;
+			return;
+		}
+		statusOverlay.style.visibility = 'visible';
+		statusProgress.style.display = mode === 'progress' ? 'block' : 'none';
+		statusNotice.style.display = mode === 'notice' ? 'block' : 'none';
+		statusMode = mode;
+	}
+
+	function setStatusNotice(text) {
+		while (statusNotice.lastChild) {
+			statusNotice.removeChild(statusNotice.lastChild);
+		}
+		const lines = text.split('\n');
+		lines.forEach((line) => {
+			statusNotice.appendChild(document.createTextNode(line));
+			statusNotice.appendChild(document.createElement('br'));
+		});
+	}
+
+	function displayFailureNotice(err) {
+		console.error(err);
+		if (err instanceof Error) {
+			setStatusNotice(err.message);
+		} else if (typeof err === 'string') {
+			setStatusNotice(err);
+		} else {
+			setStatusNotice('Terjadi kesalahan. Muat ulang halaman ini.');
+		}
+		setStatusMode('notice');
+		initializing = false;
+	}
+
+	const missing = Engine.getMissingFeatures({
+		threads: GODOT_THREADS_ENABLED,
+	});
+
+	if (missing.length !== 0) {
+		if (GODOT_CONFIG['serviceWorker'] && GODOT_CONFIG['ensureCrossOriginIsolationHeaders'] && 'serviceWorker' in navigator) {
+			let serviceWorkerRegistrationPromise;
+			try {
+				serviceWorkerRegistrationPromise = navigator.serviceWorker.getRegistration();
+			} catch (err) {
+				serviceWorkerRegistrationPromise = Promise.reject(new Error('Service worker registration failed.'));
+			}
+			// There's a chance that installing the service worker would fix the issue
+			Promise.race([
+				serviceWorkerRegistrationPromise.then((registration) => {
+					if (registration != null) {
+						return Promise.reject(new Error('Service worker already exists.'));
+					}
+					return registration;
+				}).then(() => engine.installServiceWorker()),
+				// For some reason, `getRegistration()` can stall
+				new Promise((resolve) => {
+					setTimeout(() => resolve(), 2000);
+				}),
+			]).then(() => {
+				// Reload if there was no error.
+				window.location.reload();
+			}).catch((err) => {
+				console.error('Error while registering service worker:', err);
+			});
+		} else {
+			// Display the message as usual
+			const missingMsg = 'Browser ini belum bisa menjalankan game. Coba Chrome atau Safari versi terbaru. Yang kurang:\n';
+			displayFailureNotice(missingMsg + missing.join('\n'));
+		}
+	} else {
+		setStatusMode('progress');
+		engine.startGame({
+			'onProgress': function (current, total) {
+				if (current > 0 && total > 0) {
+					statusProgress.value = current;
+					statusProgress.max = total;
+					document.getElementById('status-text').textContent = current < total ? `Memuat desa… ${Math.round(100 * current / total)}%` : 'Menyiapkan desa…';
+				} else {
+					statusProgress.removeAttribute('value');
+					statusProgress.removeAttribute('max');
+				}
+			},
+		}).then(() => {
+			setStatusMode('hidden');
+		}, displayFailureNotice);
+	}
+}());
+		</script>
+	</body>
+</html>

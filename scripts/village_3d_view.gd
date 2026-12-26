@@ -35,6 +35,11 @@ var _signatures := {}
 var _arrow: Node3D
 var _beacon: Node3D
 var _time := 0.0
+var _ground: ShaderMaterial
+var _pool: ShaderMaterial
+var _grass: Array[MultiMesh] = []
+var _fireflies: CPUParticles3D
+var _butterflies: CPUParticles3D
 
 func _ready() -> void:
 	_build_ground()
@@ -42,37 +47,156 @@ func _ready() -> void:
 	KLVillageBuilder.build_static(kit)
 	kit.commit(self)
 	_build_signs()
+	_build_grass()
 	_build_light()
+	_build_light_pools()
+	_build_ambience()
 	_build_people()
 	_build_markers()
 	_apply_daylight(9.0, false)
+	apply_quality(KLSettings.quality)
 	refresh_world()
 
 func _build_ground() -> void:
 	var ground := MeshInstance3D.new()
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(260, 170)
+	plane.size = Vector2(300, 220)
 	ground.mesh = plane
-	ground.position.y = -0.03
-	var noise := FastNoiseLite.new()
-	noise.seed = 11
-	noise.frequency = 0.02
-	var ramp := Gradient.new()
-	ramp.set_color(0, Color("#7fae54"))
-	ramp.set_color(1, Color("#98c267"))
-	var texture := NoiseTexture2D.new()
-	texture.width = 256
-	texture.height = 256
-	texture.seamless = true
-	texture.noise = noise
-	texture.color_ramp = ramp
-	var material := StandardMaterial3D.new()
-	material.albedo_texture = texture
-	material.uv1_scale = Vector3(10, 6.5, 1)
-	material.roughness = 1.0
-	material.metallic_specular = 0.0
-	ground.material_override = material
+	_ground = ShaderMaterial.new()
+	_ground.shader = load("res://shaders/ground.gdshader")
+	_ground.set_shader_parameter("ground_map", load("res://assets/ground/ground_map.png"))
+	_ground.set_shader_parameter("noise_map", load("res://assets/ground/noise.png"))
+	ground.material_override = _ground
+	ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(ground)
+
+# Ribuan rumpun rumput dalam beberapa MultiMesh; tidak tumbuh di jalan, air, atau bangunan.
+func _build_grass() -> void:
+	var blade := SurfaceTool.new()
+	blade.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in 6:
+		var turn := Basis(Vector3.UP, i * 1.05)
+		var root := turn * Vector3(0.05, 0, 0.03)
+		var height := 0.22 + (i % 3) * 0.06
+		blade.add_vertex(root + turn * Vector3(-0.032, 0, 0))
+		blade.add_vertex(root + turn * Vector3(0.032, 0, 0))
+		blade.add_vertex(root + turn * Vector3(0.07, height, 0.05))
+	var mesh := blade.commit()
+	var material := ShaderMaterial.new()
+	material.shader = load("res://shaders/grass.gdshader")
+	var map: Image = (load("res://assets/ground/ground_map.png") as Texture2D).get_image()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	for chunk in 8:
+		var spots: Array[Transform3D] = []
+		for i in 1100:
+			var p := Vector2(-68 + (chunk + rng.randf()) * 17.0, rng.randf_range(-23.8, 23.8))
+			var uv := p / Vector2(136, 48) + Vector2(0.5, 0.5)
+			var m := map.get_pixel(clampi(int(uv.x * map.get_width()), 0, map.get_width() - 1), clampi(int(uv.y * map.get_height()), 0, map.get_height() - 1))
+			if minf(m.r, m.g) > 0.56 and m.b > 0.65 and m.a > 0.54:
+				spots.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.7, 1.5)), Vector3(p.x, 0, p.y)))
+		var multi := MultiMesh.new()
+		multi.transform_format = MultiMesh.TRANSFORM_3D
+		multi.use_colors = true
+		multi.mesh = mesh
+		multi.instance_count = spots.size()
+		for i in spots.size():
+			multi.set_instance_transform(i, spots[i])
+			multi.set_instance_color(i, Color("#6d9f3e").lerp(Color("#a3c457"), rng.randf()))
+		var node := MultiMeshInstance3D.new()
+		node.multimesh = multi
+		node.material_override = material
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(node)
+		_grass.append(multi)
+
+func _build_light_pools() -> void:
+	_pool = ShaderMaterial.new()
+	_pool.shader = load("res://shaders/pool.gdshader")
+	var quad := PlaneMesh.new()
+	quad.size = Vector2(6.4, 6.4)
+	quad.material = _pool
+	for lamp in KLVillageBuilder.LAMPS:
+		var node := MeshInstance3D.new()
+		node.mesh = quad
+		node.position = KLVillageBuilder.v3(KLMap.to_world(lamp), 0.04) + Vector3(0.6, 0, 0)
+		add_child(node)
+
+func apply_quality(quality: int) -> void:
+	for multi in _grass:
+		multi.visible_instance_count = int(multi.instance_count * [0.3, 0.7, 1.0][quality])
+	_env.glow_enabled = quality > 0
+
+# Kunang-kunang malam, kupu-kupu siang, dan asap dapur.
+func _build_ambience() -> void:
+	_fireflies = _motes(26, 0.045, Color(1.0, 0.92, 0.45), 3.5)
+	_butterflies = _motes(7, 0.075, Color(1.0, 0.86, 0.95), 4.0)
+	for place in ["Warung Makan", "Rumah"]:
+		var smoke := CPUParticles3D.new()
+		var puff := SphereMesh.new()
+		puff.radius = 0.2
+		puff.height = 0.4
+		puff.radial_segments = 8
+		puff.rings = 4
+		var material := StandardMaterial3D.new()
+		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		material.vertex_color_use_as_albedo = true
+		material.albedo_color = Color(0.95, 0.95, 0.95, 0.35)
+		puff.material = material
+		smoke.mesh = puff
+		smoke.amount = 9
+		smoke.lifetime = 3.6
+		smoke.direction = Vector3(0.25, 1, 0)
+		smoke.spread = 8.0
+		smoke.gravity = Vector3.ZERO
+		smoke.initial_velocity_min = 0.45
+		smoke.initial_velocity_max = 0.6
+		var grow := Curve.new()
+		grow.add_point(Vector2(0, 0.3))
+		grow.add_point(Vector2(1, 1.0))
+		smoke.scale_amount_curve = grow
+		smoke.scale_amount_max = 1.6
+		smoke.scale_amount_min = 1.1
+		var fade := Gradient.new()
+		fade.set_color(0, Color(1, 1, 1, 0.8))
+		fade.set_color(1, Color(1, 1, 1, 0))
+		smoke.color_ramp = fade
+		smoke.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		smoke.position = KLVillageBuilder.v3(KLMap.to_world(KLMap.PLACES[place].at), 4.0) + Vector3(-1.7, 0, -0.7)
+		add_child(smoke)
+
+func _motes(amount: int, size: float, color: Color, life: float) -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	var mesh := SphereMesh.new()
+	mesh.radius = size
+	mesh.height = size * 2.0
+	mesh.radial_segments = 6
+	mesh.rings = 3
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.albedo_color = color
+	mesh.material = material
+	p.mesh = mesh
+	p.amount = amount
+	p.lifetime = life
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	p.emission_box_extents = Vector3(12, 0.7, 12)
+	p.direction = Vector3(1, 0.3, 0)
+	p.spread = 180.0
+	p.gravity = Vector3.ZERO
+	p.initial_velocity_min = 0.3
+	p.initial_velocity_max = 0.8
+	var pulse := Curve.new()
+	pulse.add_point(Vector2(0, 0))
+	pulse.add_point(Vector2(0.3, 1))
+	pulse.add_point(Vector2(0.55, 0.4))
+	pulse.add_point(Vector2(0.75, 1))
+	pulse.add_point(Vector2(1, 0))
+	p.scale_amount_curve = pulse
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(p)
+	return p
 
 func _build_signs() -> void:
 	for place in KLMap.PLACES:
@@ -81,9 +205,13 @@ func _build_signs() -> void:
 		_sign("%s %s" % [data.icon, place], KLMap.to_world(data.at), height)
 	_sign("🌾 Sawah", KLMap.plot_center(2), 2.4)
 
+func show_signs(on: bool) -> void:
+	get_tree().set_group("signs", "visible", on)
+
 func _sign(text: String, at: Vector2, height: float) -> void:
 	var label := Label3D.new()
 	label.text = text
+	label.add_to_group("signs")
 	label.font = KLUi.font()
 	label.font_size = 56
 	label.pixel_size = 0.0105
@@ -100,6 +228,13 @@ func _sign(text: String, at: Vector2, height: float) -> void:
 func _build_light() -> void:
 	_env = Environment.new()
 	_env.background_mode = Environment.BG_COLOR
+	_env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	_env.adjustment_enabled = true
+	_env.adjustment_saturation = 0.96
+	_env.adjustment_contrast = 1.0
+	_env.glow_intensity = 0.5
+	_env.glow_bloom = 0.04
+	_env.glow_hdr_threshold = 1.05
 	_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	var world := WorldEnvironment.new()
 	world.environment = _env
@@ -109,10 +244,12 @@ func _build_light() -> void:
 	_sun.shadow_enabled = true
 	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	_sun.directional_shadow_max_distance = 75.0
-	_sun.shadow_opacity = 0.75
+	_sun.shadow_opacity = 0.72
+	_sun.shadow_blur = 1.4
 	add_child(_sun)
 	camera = Camera3D.new()
-	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	# Sudut pandang sempit: kesan isometrik, tapi tetap ada kedalaman.
+	camera.near = 5.0
 	camera.far = 140.0
 	add_child(camera)
 	camera.make_current()
@@ -196,6 +333,20 @@ func place_player(at: Vector2, motion: Vector2, snap := false) -> void:
 	if snap:
 		_update_camera(1.0)
 
+func player_pos_3d() -> Vector3:
+	return Vector3(player_pos.x, 1.2, player_pos.y)
+
+# Tanda di atas kepala warga: ! ada permintaan, ? permintaan siap diserahkan.
+func mark_villagers(quests: KLQuestSystem) -> void:
+	for villager in villagers:
+		var who: String = villager.data.name
+		var sign := ""
+		if quests.side_ready(who):
+			sign = "❓"
+		elif not quests.side_quest(who).is_empty() and not quests.side_accepted(who):
+			sign = "❗"
+		villager["sign"] = sign
+
 func nearest_villager(at: Vector2) -> Dictionary:
 	for villager in villagers:
 		var p: Vector3 = villager.actor.position
@@ -258,7 +409,7 @@ func _process(delta: float) -> void:
 	if menu_mode:
 		var angle := _time * 0.05
 		var focus := Vector3(cos(angle) * 22 - 6, 0, sin(angle) * 5)
-		camera.size = 24.0
+		_frame(22.0)
 		camera.position = focus + CAMERA_OFFSET
 		camera.look_at(focus)
 		return
@@ -268,12 +419,15 @@ func _process(delta: float) -> void:
 
 func _update_camera(weight: float) -> void:
 	var viewport := get_viewport().get_visible_rect().size
-	camera.size = (13.5 if viewport.x > viewport.y else 19.0) * zoom
+	_frame((12.5 if viewport.x > viewport.y else 18.0) * zoom)
 	var focus := avatar.position + Vector3(0, 0.8, 0)
 	var wanted := focus + CAMERA_OFFSET
 	camera.position = camera.position.lerp(wanted, weight)
 	camera.basis = Basis.looking_at(-CAMERA_OFFSET, Vector3.UP)
 	_rain.position = focus + Vector3(0, 13, 0)
+
+func _frame(height: float) -> void:
+	camera.fov = rad_to_deg(2.0 * atan(height * 0.5 / CAMERA_OFFSET.length()))
 
 func _update_guide() -> void:
 	var active := guide_target.is_finite()
@@ -296,8 +450,9 @@ func _move_villagers(delta: float) -> void:
 			continue
 		var close := not menu_mode and player_pos.distance_to(Vector2(actor.position.x, actor.position.z)) < 1.9
 		actor.moving = not close
+		var sign := str(villager.get("sign", ""))
+		actor.set_caption(("%s %s" % [sign, villager.data.name]).strip_edges() if close else sign)
 		if close:
-			actor.set_caption(villager.data.name)
 			actor.rotation.y = lerp_angle(actor.rotation.y, atan2(player_pos.x - actor.position.x, player_pos.y - actor.position.z), 0.15)
 			continue
 		var goal := KLMap.node_position(villager.node) + Vector2(0.35, 0.3)
@@ -320,13 +475,19 @@ func _apply_daylight(time: float, raining: bool) -> void:
 	var dusk := maxf(1.0 - absf(time - 6.0) / 1.3, 1.0 - absf(time - 18.0) / 1.4)
 	dusk = clampf(dusk, 0.0, 1.0)
 	var gloom := 0.72 if raining else 1.0
-	_sun.light_energy = lerpf(0.2, 0.62, day) * gloom
+	_sun.light_energy = lerpf(0.4, 0.92, day) * gloom
 	_sun.light_color = Color("#9db4ff").lerp(Color("#fff3dc"), day).lerp(Color("#ff9d5c"), dusk * 0.6)
-	_env.ambient_light_color = Color("#6d80c0").lerp(Color("#dfe8ee"), day).lerp(Color("#e8a98a"), dusk * 0.4)
-	_env.ambient_light_energy = lerpf(0.4, 0.44, day) * (0.9 if raining else 1.0)
+	_env.ambient_light_color = Color("#7f94d8").lerp(Color("#dfe8ee"), day).lerp(Color("#e8a98a"), dusk * 0.4)
+	_env.ambient_light_energy = lerpf(0.72, 0.6, day) * (0.9 if raining else 1.0)
 	_env.background_color = Color("#1f2a3a").lerp(Color("#84b05a"), day)
-	KLMeshKit.material("glow").emission_energy_multiplier = (1.0 - day) * 2.5
-	KLMeshKit.material("window").emission_energy_multiplier = (1.0 - day) * 0.9
+	for kind in ["glow", "window"]:
+		KLMeshKit.material(kind).set_shader_parameter("night", 1.0 - day)
+	_pool.set_shader_parameter("night", 1.0 - day)
+	_ground.set_shader_parameter("rain", 1.0 if raining else 0.0)
+	_fireflies.position = player_pos_3d()
+	_butterflies.position = player_pos_3d()
+	_fireflies.visible = day < 0.4 and not raining
+	_butterflies.visible = day > 0.7 and not raining
 	if _rain.emitting != raining:
 		_rain.emitting = raining
 		_rain.visible = raining

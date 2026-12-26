@@ -19,12 +19,15 @@ Playable start to finish; the checks below still need a person or a live service
 ## Firebase and safety
 - [ ] Review Firestore rules together with existing FTTR City rules; do not replace unrelated rules wholesale.
 - [ ] Ensure each player can access only their own kampungLifeSaves/{uid} document.
-- [ ] Implement account recovery, and email verification.
+- [x] Password reset by email.
+- [ ] Email verification.
+- [ ] Publish the updated rules: the in-game "Hapus data cloud" button needs `allow delete`.
 - [ ] Keep privileged credentials off the client.
 
 ## Before monetization
 - [ ] Implement payment verification on a trusted server.
-- [ ] Publish privacy policy, terms and support contact.
+- [x] Privacy policy (`web/privasi.html`), support through GitHub Issues.
+- [ ] Terms of service.
 - [ ] Implement consent and test rewarded ads only after core gameplay works.
 - [ ] Test purchases and refunds in provider sandbox.
 

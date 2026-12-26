@@ -2,11 +2,14 @@ extends RefCounted
 class_name KLSettings
 
 const PATH := "user://settings.cfg"
+const PRIVACY_URL := "https://jogloomahsawah-rgb.github.io/Kampung-Life/privasi.html"
 const QUALITY := ["Hemat", "Sedang", "Tinggi"]
 
 static var sound := true
 static var music := true
 static var quality := 1
+# Selama pemain belum memilih sendiri, grafis boleh turun otomatis.
+static var auto_quality := true
 
 static func load_all() -> void:
 	var file := ConfigFile.new()
@@ -14,12 +17,14 @@ static func load_all() -> void:
 		sound = bool(file.get_value("audio", "sound", true))
 		music = bool(file.get_value("audio", "music", true))
 		quality = clampi(int(file.get_value("video", "quality", 1)), 0, 2)
+		auto_quality = bool(file.get_value("video", "auto", true))
 
 static func save_all() -> void:
 	var file := ConfigFile.new()
 	file.set_value("audio", "sound", sound)
 	file.set_value("audio", "music", music)
 	file.set_value("video", "quality", quality)
+	file.set_value("video", "auto", auto_quality)
 	file.save(PATH)
 
 static func apply(viewport: Viewport) -> void:

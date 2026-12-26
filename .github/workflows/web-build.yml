@@ -38,11 +38,7 @@ jobs:
           grep -q "SEMUA TES LULUS" test.log
           ! grep -E "SCRIPT ERROR|Parse Error" test.log
       - name: Export Web
-        run: |
-          mkdir -p build/web
-          godot --headless --path . --export-release "Web" build/web/index.html 2>&1 | tee export.log
-          test -s build/web/index.pck
-          ! grep -E "SCRIPT ERROR|Parse Error" export.log
+        run: bash tools/build_web.sh
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:

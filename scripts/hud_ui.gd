@@ -133,7 +133,12 @@ func set_action(text: String) -> void:
 	action_button.visible = not text.is_empty()
 	if action_button.text != text:
 		action_button.text = text
-		action_button.reset_size()
+		# Tumbuh ke kiri dari tepi kanan, sepanjang apa pun teksnya.
+		var wanted := action_button.get_combined_minimum_size()
+		action_button.offset_left = -18 - wanted.x
+		action_button.offset_right = -18
+		action_button.offset_top = -22 - wanted.y
+		action_button.offset_bottom = -22
 
 func refresh(state: KLGameState, raining: bool, quest_title: String, quest_text: String) -> void:
 	_clock.text = "%02d.%02d" % [state.hour, state.minute]
