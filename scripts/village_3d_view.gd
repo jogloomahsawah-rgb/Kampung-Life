@@ -3,14 +3,6 @@ class_name KLVillage3DView
 
 # Tampilan desa: kamera, cahaya siang-malam, cuaca, warga, dan objek milik pemain.
 const CAMERA_OFFSET := Vector3(20, 27, 20)
-const VILLAGERS := [
-	{"name": "Andi", "shirt": "#3f7fb5", "pants": "#39424d", "female": false, "hat": false, "lines": ["Paket desa lagi banyak. Kurir makin dicari!", "Naik sepeda bikin antar paket jauh lebih cepat."]},
-	{"name": "Bu Tini", "shirt": "#c45f8a", "pants": "#6d4b7d", "female": true, "hat": false, "lines": ["Jangan lupa sarapan, Nak. Lapar bikin badan sakit.", "Sayur dari kebun sendiri paling segar."]},
-	{"name": "Pak Karto", "shirt": "#7d9a55", "pants": "#5a4a38", "female": false, "hat": true, "lines": ["Padi yang disiram dan dipupuk hasilnya dua kali lipat.", "Kalau hujan, sawah tersiram sendiri. Rezeki!"]},
-	{"name": "Mbak Dewi", "shirt": "#e08b3c", "pants": "#4b5d78", "female": true, "hat": false, "lines": ["Warung ramai saat jam makan siang dan sore.", "Stok jangan sampai kosong, pelanggan bisa kabur."]},
-	{"name": "Joko", "shirt": "#c9503f", "pants": "#2f3a4a", "female": false, "hat": false, "lines": ["Di embung ikannya besar-besar. Bawa umpan ya!", "Nabung di koperasi dapat bunga tiap hari, lho."]},
-	{"name": "Bu Yati", "shirt": "#4c9a8e", "pants": "#7a5a45", "female": true, "hat": false, "lines": ["Ayamku bertelur tiap tiga jam kalau rajin diberi pakan.", "Desa ini makin hidup sejak kamu datang."]}
-]
 const KEEPERS := {
 	"Warung Makan": ["#d46a4c", "#4a3a34", true], "Pasar Desa": ["#5d8f58", "#4b4038", false], "Balai Desa": ["#b59a5e", "#4b4f45", false],
 	"Bengkel": ["#4c6f8f", "#2f3640", false], "Agen Ekspedisi": ["#e08b2c", "#3a4250", true], "Penggilingan": ["#a58a5c", "#5a4a38", false],
@@ -21,7 +13,9 @@ var state: KLGameState
 var farm: KLFarmSystem
 var camera: Camera3D
 var avatar: KLCharacter
-var villagers: Array[Dictionary] = []
+var people: KLVillagers
+var indoors := false
+var running := false
 var player_pos := Vector2.ZERO
 var guide_target := Vector2.INF
 var zoom := 1.0
@@ -278,22 +272,16 @@ func _build_light() -> void:
 
 func _build_people() -> void:
 	for place in KEEPERS:
+		if KLInterior.enterable(place):
+			continue # penjaganya ada di dalam
 		var look: Array = KEEPERS[place]
 		var keeper := KLCharacter.new().build(Color(look[0]), Color(look[1]), look[2], place == "Kandang")
 		add_child(keeper)
 		var at := KLMap.entrance(place) + Vector2(1.35, -0.55)
 		keeper.position = Vector3(at.x, 0, at.y)
 		keeper.rotation.y = 0.5
-	var nodes := KLMap.road_nodes()
-	for i in VILLAGERS.size():
-		var data: Dictionary = VILLAGERS[i]
-		var actor := KLCharacter.new().build(Color(data.shirt), Color(data.pants), data.female, data.hat)
-		add_child(actor)
-		var node: Vector2i = nodes[(i * 7 + 3) % nodes.size()]
-		var at := KLMap.node_position(node)
-		actor.position = Vector3(at.x, 0, at.y)
-		actor.moving = true
-		villagers.append({"actor": actor, "data": data, "node": node, "last": node, "speed": 1.2 + i * 0.12})
+	people = KLVillagers.new()
+	add_child(people)
 
 func _build_markers() -> void:
 	_arrow = Node3D.new()
@@ -313,21 +301,27 @@ func setup(s: KLGameState, f: KLFarmSystem) -> void:
 	state = s
 	farm = f
 	menu_mode = false
-	if is_instance_valid(avatar):
-		avatar.queue_free()
-	var female := s.gender == "Perempuan"
-	avatar = KLCharacter.new().build(Color("#d8433b"), Color("#33507a"), female)
-	avatar.set_caption(s.player_name, Color("#ffe27a"))
-	add_child(avatar)
+	dress()
 	_signatures.clear()
 	refresh_world()
 	place_player(player_pos, Vector2.ZERO, true)
+
+# Bangun ulang karakter pemain sesuai penampilan yang tersimpan.
+func dress() -> void:
+	var at := avatar.transform if is_instance_valid(avatar) else Transform3D.IDENTITY
+	if is_instance_valid(avatar):
+		avatar.queue_free()
+	avatar = KLCharacter.new().build_look(state.world_flags.get("look", {}), state.gender == "Perempuan")
+	avatar.set_caption(state.player_name, Color("#ffe27a"))
+	avatar.transform = at
+	add_child(avatar)
 
 func place_player(at: Vector2, motion: Vector2, snap := false) -> void:
 	player_pos = at
 	var on_bridge := KLMap.on_bridge(at) and KLMap.river_distance(at) < 1.9
 	avatar.position = Vector3(at.x, 0.12 if on_bridge else 0.03, at.y)
 	avatar.moving = motion != Vector2.ZERO
+	avatar.running = running
 	if avatar.moving:
 		avatar.rotation.y = lerp_angle(avatar.rotation.y, atan2(motion.x, motion.y), 0.25)
 	if snap:
@@ -338,7 +332,7 @@ func player_pos_3d() -> Vector3:
 
 # Tanda di atas kepala warga: ! ada permintaan, ? permintaan siap diserahkan.
 func mark_villagers(quests: KLQuestSystem) -> void:
-	for villager in villagers:
+	for villager in people.list:
 		var who: String = villager.data.name
 		var sign := ""
 		if quests.side_ready(who):
@@ -348,11 +342,7 @@ func mark_villagers(quests: KLQuestSystem) -> void:
 		villager["sign"] = sign
 
 func nearest_villager(at: Vector2) -> Dictionary:
-	for villager in villagers:
-		var p: Vector3 = villager.actor.position
-		if villager.actor.visible and at.distance_to(Vector2(p.x, p.z)) < 1.9:
-			return villager
-	return {}
+	return people.nearest(at)
 
 # --- Objek milik pemain: hanya dibangun ulang bila berubah ------------------
 
@@ -405,7 +395,7 @@ func _rebuild(key: String, signature: Variant, at: Vector2, draw: Callable) -> v
 
 func _process(delta: float) -> void:
 	_time += delta
-	_move_villagers(delta)
+	people.advance(delta, state.hour + state.minute / 60.0 if state != null and not menu_mode else 9.0, Vector2.INF if menu_mode or indoors else player_pos)
 	if menu_mode:
 		var angle := _time * 0.05
 		var focus := Vector3(cos(angle) * 22 - 6, 0, sin(angle) * 5)
@@ -419,8 +409,10 @@ func _process(delta: float) -> void:
 
 func _update_camera(weight: float) -> void:
 	var viewport := get_viewport().get_visible_rect().size
-	_frame((12.5 if viewport.x > viewport.y else 18.0) * zoom)
+	_frame(((9.6 if viewport.x > viewport.y else 15.0) if indoors else (12.5 if viewport.x > viewport.y else 18.0)) * zoom)
 	var focus := avatar.position + Vector3(0, 0.8, 0)
+	if indoors: # seluruh ruangan terlihat, tetap condong ke pemain
+		focus = focus.lerp(KLInterior.ORIGIN + Vector3(0, 0.6, 0), 0.6)
 	var wanted := focus + CAMERA_OFFSET
 	camera.position = camera.position.lerp(wanted, weight)
 	camera.basis = Basis.looking_at(-CAMERA_OFFSET, Vector3.UP)
@@ -438,38 +430,14 @@ func _update_guide() -> void:
 		return
 	_arrow.position = avatar.position + Vector3(0, 0.12, 0)
 	_arrow.rotation.y = atan2(to.x, to.y)
+	_beacon.scale = Vector3.ONE * (0.5 if indoors else 1.0)
 	_beacon.position = Vector3(guide_target.x, 2.7 + sin(_time * 4.0) * 0.25, guide_target.y)
 	_beacon.rotation.y = _time * 2.0
 
-func _move_villagers(delta: float) -> void:
-	var asleep := state != null and (state.hour >= 21 or state.hour < 5)
-	for villager in villagers:
-		var actor: KLCharacter = villager.actor
-		actor.visible = not asleep
-		if asleep:
-			continue
-		var close := not menu_mode and player_pos.distance_to(Vector2(actor.position.x, actor.position.z)) < 1.9
-		actor.moving = not close
-		var sign := str(villager.get("sign", ""))
-		actor.set_caption(("%s %s" % [sign, villager.data.name]).strip_edges() if close else sign)
-		if close:
-			actor.rotation.y = lerp_angle(actor.rotation.y, atan2(player_pos.x - actor.position.x, player_pos.y - actor.position.z), 0.15)
-			continue
-		var goal := KLMap.node_position(villager.node) + Vector2(0.35, 0.3)
-		var step := goal - Vector2(actor.position.x, actor.position.z)
-		if step.length() < 0.2:
-			var options := KLMap.next_nodes(villager.node)
-			if options.size() > 1:
-				options.erase(villager.last)
-			villager.last = villager.node
-			villager.node = options.pick_random()
-			continue
-		var move: Vector2 = step.normalized() * float(villager.speed) * delta
-		actor.position += Vector3(move.x, 0, move.y)
-		actor.position.y = 0.12 if KLMap.river_distance(Vector2(actor.position.x, actor.position.z)) < 1.9 else 0.03
-		actor.rotation.y = lerp_angle(actor.rotation.y, atan2(move.x, move.y), 0.15)
-
 func _apply_daylight(time: float, raining: bool) -> void:
+	if indoors: # lampu ruangan menyala
+		time = 12.0
+		raining = false
 	# 0 = malam, 1 = siang, dengan semburat jingga saat fajar dan senja.
 	var day := smoothstep(5.0, 7.0, time) * (1.0 - smoothstep(17.3, 19.3, time))
 	var dusk := maxf(1.0 - absf(time - 6.0) / 1.3, 1.0 - absf(time - 18.0) / 1.4)
@@ -480,6 +448,8 @@ func _apply_daylight(time: float, raining: bool) -> void:
 	_env.ambient_light_color = Color("#7f94d8").lerp(Color("#dfe8ee"), day).lerp(Color("#e8a98a"), dusk * 0.4)
 	_env.ambient_light_energy = lerpf(0.72, 0.6, day) * (0.9 if raining else 1.0)
 	_env.background_color = Color("#1f2a3a").lerp(Color("#84b05a"), day)
+	if indoors:
+		_env.background_color = Color("#241c17")
 	for kind in ["glow", "window"]:
 		KLMeshKit.material(kind).set_shader_parameter("night", 1.0 - day)
 	_pool.set_shader_parameter("night", 1.0 - day)
@@ -487,7 +457,7 @@ func _apply_daylight(time: float, raining: bool) -> void:
 	_fireflies.position = player_pos_3d()
 	_butterflies.position = player_pos_3d()
 	_fireflies.visible = day < 0.4 and not raining
-	_butterflies.visible = day > 0.7 and not raining
+	_butterflies.visible = day > 0.7 and not raining and not indoors
 	if _rain.emitting != raining:
 		_rain.emitting = raining
 		_rain.visible = raining

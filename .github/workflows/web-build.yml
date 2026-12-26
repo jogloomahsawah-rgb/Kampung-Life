@@ -44,6 +44,28 @@ jobs:
         with:
           path: build/web
 
+  # APK uji coba; terpisah supaya tidak menahan rilis web.
+  android:
+    name: Export Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Godot
+        uses: solarlabyrinth/action-setup-godot@v3
+        with:
+          version: 4.7.2-stable
+          export-templates: true
+      - name: Export APK
+        run: |
+          godot --headless --path . --import
+          bash tools/build_android.sh
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: KampungLife-uji
+          path: build/android/KampungLife.apk
+
   deploy:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     name: Deploy to GitHub Pages

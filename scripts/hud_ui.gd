@@ -4,9 +4,10 @@ class_name KLHudUI
 signal open_page(page: String)
 signal action_pressed
 
-const NEEDS := [["⚡", "energy", "#f4c542"], ["🍚", "hunger", "#e98b3f"], ["💧", "thirst", "#4aa8dc"], ["❤", "health", "#e2574c"]]
+const NEEDS := [["⚡", "energy", "#f4c542"], ["🍚", "hunger", "#e98b3f"], ["💧", "thirst", "#4aa8dc"], ["❤", "health", "#e2574c"], ["🙂", "mood", "#b98ae0"]]
 
 var action_button: Button
+var run_button: Button
 var toast_box: VBoxContainer
 var _clock: Label
 var _date: Label
@@ -59,13 +60,13 @@ func _build_status() -> void:
 	_cash = KLUi.label("", 22, Color("#ffe08a"))
 	rows.add_child(_cash)
 	var grid := GridContainer.new()
-	grid.columns = 4
+	grid.columns = 6
 	grid.add_theme_constant_override("h_separation", 7)
 	grid.add_theme_constant_override("v_separation", 0)
 	rows.add_child(grid)
 	for need in NEEDS:
 		grid.add_child(KLUi.label(need[0], 15, Color.WHITE))
-		var bar := KLUi.bar(Color(need[2]))
+		var bar := KLUi.bar(Color(need[2]), Vector2(52, 9))
 		_bars[need[1]] = bar
 		grid.add_child(bar)
 
@@ -111,6 +112,18 @@ func _build_action() -> void:
 	action_button.offset_bottom = -22
 	action_button.visible = false
 	add_child(action_button)
+
+	run_button = KLUi.button("🏃", func(): pass, KLUi.PAPER, KLUi.INK, Vector2(66, 60))
+	run_button.toggle_mode = true
+	run_button.add_theme_font_size_override("font_size", 27)
+	run_button.add_theme_stylebox_override("pressed", KLUi.style(KLUi.GOLD, 12, 8, Color("#8a6410")))
+	run_button.add_theme_stylebox_override("hover_pressed", KLUi.style(KLUi.GOLD, 12, 8, Color("#8a6410")))
+	run_button.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	run_button.offset_left = -84
+	run_button.offset_right = -18
+	run_button.offset_top = -162
+	run_button.offset_bottom = -102
+	add_child(run_button)
 
 func layout(panel_open := false) -> void:
 	var portrait := size.x < size.y

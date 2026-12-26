@@ -27,6 +27,7 @@ var energy := 100
 var hunger := 90
 var thirst := 90
 var health := 100
+var mood := 75
 var level := 1
 var xp := 0
 var reputation := 0
@@ -58,6 +59,7 @@ func reset() -> void:
 	hunger = 90
 	thirst = 90
 	health = 100
+	mood = 75
 	level = 1
 	xp = 0
 	reputation = 0
@@ -82,6 +84,7 @@ func to_dict() -> Dictionary:
 		"cash": cash, "bank": bank, "energy": energy, "hunger": hunger,
 		"thirst": thirst, "health": health, "level": level, "xp": xp,
 		"reputation": reputation, "day": day, "hour": hour, "minute": minute,
+		"mood": mood,
 		"jobId": job_id, "jobTitle": job_title, "homeId": home_id,
 		"ownedProperties": owned_properties, "vehicles": vehicles,
 		"inventory": inventory, "businesses": businesses,
@@ -102,6 +105,7 @@ func from_dict(d: Dictionary) -> void:
 	hunger = clampi(int(d.get("hunger", hunger)), 0, 100)
 	thirst = clampi(int(d.get("thirst", thirst)), 0, 100)
 	health = clampi(int(d.get("health", health)), 1, 100)
+	mood = clampi(int(d.get("mood", mood)), 0, 100)
 	level = maxi(1, int(d.get("level", level)))
 	xp = maxi(0, int(d.get("xp", xp)))
 	reputation = maxi(0, int(d.get("reputation", reputation)))
@@ -200,6 +204,9 @@ func add_item(item: String, amount: int) -> void:
 
 func use_energy(amount: int) -> void:
 	energy = clampi(energy - amount, 0, 100)
+
+func cheer(amount: int) -> void:
+	mood = clampi(mood + amount, 0, 100)
 
 func record(stat: String, amount: int = 1) -> void:
 	stats[stat] = int(stats.get(stat, 0)) + amount

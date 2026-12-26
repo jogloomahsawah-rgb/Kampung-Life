@@ -5,6 +5,7 @@ signal start_requested
 
 var state: KLGameState
 var firebase: KLFirebaseService
+var heading: VBoxContainer
 var home_panel: VBoxContainer
 var new_panel: VBoxContainer
 var auth_panel: VBoxContainer
@@ -12,6 +13,7 @@ var cloud_panel: VBoxContainer
 var play_button: Button
 var name_input: LineEdit
 var gender_select: OptionButton
+var look_editor: KLLookEditor
 var email_input: LineEdit
 var password_input: LineEdit
 var status_label: Label
@@ -51,8 +53,9 @@ func _build() -> void:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 6)
 	card.add_child(box)
-	_centered(box, "Kampung Life", 46, Color("#b5472f"))
-	_centered(box, "Bangun hidupmu, mulai dari desa.", 17, KLUi.MUTED)
+	heading = _group(box)
+	_centered(heading, "Kampung Life", 46, Color("#b5472f"))
+	_centered(heading, "Bangun hidupmu, mulai dari desa.", 17, KLUi.MUTED)
 
 	home_panel = _group(box)
 	if state.has_save():
@@ -68,13 +71,21 @@ func _build() -> void:
 	new_panel = _group(box)
 	if state.has_save():
 		new_panel.add_child(KLUi.label("Permainan lama di perangkat ini akan ditimpa.", 15, KLUi.RED, true))
-	name_input = _line(new_panel, "Nama karaktermu")
+	var identity := HBoxContainer.new()
+	new_panel.add_child(identity)
+	name_input = _line(identity, "Nama karaktermu")
+	name_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name_input.max_length = 16
 	gender_select = OptionButton.new()
 	gender_select.add_item("Laki-laki")
 	gender_select.add_item("Perempuan")
 	gender_select.custom_minimum_size.y = 46
-	new_panel.add_child(gender_select)
+	identity.add_child(gender_select)
+	look_editor = KLLookEditor.new().setup({}, false, KLCharacter.LOOKS.keys())
+	new_panel.add_child(look_editor)
+	gender_select.item_selected.connect(func(index):
+		look_editor.female = index == 1
+		look_editor.refresh())
 	_add(new_panel, "Masuk ke desa", _new_game)
 	_add(new_panel, "Kembali", func(): _show(home_panel), KLUi.PAPER_DARK)
 
@@ -122,7 +133,15 @@ func _line(parent: Control, placeholder: String) -> LineEdit:
 func _show(target: Control) -> void:
 	for group in [home_panel, new_panel, auth_panel, cloud_panel]:
 		group.visible = group == target
+	heading.visible = target != new_panel # beri ruang untuk pembuat karakter
 	status_label.text = ""
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST and home_panel != null:
+		if home_panel.visible:
+			get_tree().quit()
+		else:
+			_show(home_panel)
 
 func _say(text: String, color := KLUi.MUTED) -> void:
 	status_label.text = text
@@ -139,6 +158,7 @@ func _new_game() -> void:
 	var typed := name_input.text.strip_edges()
 	state.player_name = typed if not typed.is_empty() else "Warga Baru"
 	state.gender = gender_select.get_item_text(gender_select.selected)
+	state.world_flags["look"] = look_editor.look.duplicate()
 	state.save_local()
 	start_requested.emit()
 

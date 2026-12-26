@@ -5,6 +5,7 @@ class_name KLGame
 signal exit_requested
 
 const WALK_SPEED := 4.6
+const RUN := 1.55
 const AUTOSAVE := 30.0
 const SPAWN := "Rumah"
 
@@ -33,7 +34,17 @@ var player_pos := Vector2.ZERO
 var location := ""
 # Rute kurir yang sedang berjalan: {stops, done, elapsed, par}
 var route := {}
+# Ruangan yang sedang dimasuki; player_pos tetap menyimpan posisi di luar (depan pintu).
+var room: KLInterior
+var room_pos := Vector2.ZERO
+# Tujuan yang dipilih sendiri di peta.
+var waypoint := Vector2.INF
+var acting := false
+var messages: Array[String] = []
 var _autosave := 0.0
+var _run_cost := 0.0
+var _guest_timer := 0.0
+var _room_signature := []
 var _ui: CanvasLayer
 var _fade: ColorRect
 
@@ -73,9 +84,12 @@ func _ready() -> void:
 	life.hour_passed.connect(business.on_hour)
 	life.day_started.connect(_on_new_day)
 	life.fainted.connect(_on_fainted)
-	state.toast.connect(hud.toast)
+	state.toast.connect(func(message):
+		_log(message)
+		hud.toast(message))
 	quests.completed.connect(func(message):
 		KLSfx.play("win")
+		_log(message)
 		hud.toast(message))
 	apply_settings()
 	_after_change()
@@ -117,10 +131,12 @@ func _build_ui() -> void:
 	holder.add_child(_fade)
 
 func busy() -> bool:
-	return panel.visible or is_instance_valid(minigame)
+	return acting or panel.visible or is_instance_valid(minigame)
 
 func _update_pause() -> void:
 	life.running = not busy()
+	if is_instance_valid(room):
+		room.set_process(not busy())
 	hud.visible = not is_instance_valid(minigame)
 	hud.layout(panel.visible)
 	if busy():
@@ -140,7 +156,16 @@ func _process(delta: float) -> void:
 		save()
 	_watch_speed(delta)
 	_move(delta)
-	location = KLMap.nearest_location(player_pos)
+	location = room.place if is_instance_valid(room) else KLMap.nearest_location(player_pos)
+	if is_instance_valid(room):
+		_guest_timer -= delta
+		if _guest_timer <= 0.0:
+			_guest_timer = 0.5
+			room.show_guests(view.people.occupants(room.place))
+	if waypoint.is_finite() and player_pos.distance_to(waypoint) < 1.8:
+		waypoint = Vector2.INF
+		hud.toast("Sampai di tujuan.")
+	KLSfx.ambience(delta, state.hour, farm.is_raining(), is_instance_valid(room))
 	if not route.is_empty():
 		_update_route(delta)
 	hud.set_action("" if busy() else _action_text())
@@ -168,20 +193,56 @@ func _move(delta: float) -> void:
 				int(Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT)) - int(Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT)),
 				int(Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN)) - int(Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP))).limit_length(1.0)
 	# Arah layar -> arah dunia; kamera melihat dari sudut 45 derajat.
-	var motion := direction.rotated(-PI / 4.0) * WALK_SPEED * transport.speed_multiplier() * delta
+	var inside := is_instance_valid(room)
+	var on_foot := inside or transport.active().is_empty()
+	var running := on_foot and state.energy > 5 and (hud.run_button.button_pressed or Input.is_physical_key_pressed(KEY_SHIFT))
+	var motion := direction.rotated(-PI / 4.0) * WALK_SPEED * delta * (0.75 if inside else transport.speed_multiplier()) * (RUN if running else 1.0)
 	if state.energy <= 0:
 		motion *= 0.5
+	if running and direction != Vector2.ZERO:
+		_run_cost += delta
+		if _run_cost > 4.0:
+			_run_cost = 0.0
+			state.use_energy(1)
+	view.running = running
+	if inside:
+		if acting:
+			return
+		var target := room.slide(room_pos, motion)
+		var step := target - room_pos
+		room_pos = target
+		view.place_player(room_pos + _room_offset(), step)
+		KLSfx.steps(delta if step != Vector2.ZERO else 0.0, "", running)
+		return
 	var next := KLMap.slide(player_pos, motion)
 	var moved := next - player_pos
 	player_pos = next
 	state.position = player_pos
 	view.place_player(player_pos, moved)
+	transport.travel(moved.length())
+	KLSfx.steps(delta if moved != Vector2.ZERO else 0.0, transport.active(), running)
 
 func _update_guide() -> void:
 	var target := quests.target_location()
 	if not route.is_empty():
 		target = route.stops[route.done]
-	view.guide_target = KLMap.entrance(target) if not target.is_empty() and location != target else Vector2.INF
+	if waypoint.is_finite():
+		target = ""
+	if is_instance_valid(room):
+		var spot := room.spot_for("exit")
+		if target == room.place:
+			var wanted := "sleep" if quests.current().get("stat", "") == "sleep" else ("manage" if target == "Rumah" else "service")
+			spot = room.spot_for(wanted)
+		view.guide_target = spot.stand + _room_offset() if waypoint.is_finite() or not target.is_empty() else Vector2.INF
+		return
+	view.guide_target = outdoor_target() if waypoint.is_finite() or location != target else Vector2.INF
+
+# Titik di desa yang sedang ditunjuk panah; dipakai juga oleh peta.
+func outdoor_target() -> Vector2:
+	if waypoint.is_finite():
+		return waypoint
+	var target: String = route.stops[route.done] if not route.is_empty() else quests.target_location()
+	return KLMap.entrance(target) if not target.is_empty() else Vector2.INF
 
 func _tracker() -> Array:
 	if not route.is_empty():
@@ -194,6 +255,12 @@ func _tracker() -> Array:
 func _action_text() -> String:
 	if not route.is_empty():
 		return ""
+	if is_instance_valid(room):
+		var spot := room.nearest(room_pos)
+		return "%s %s" % [spot.icon, spot.label] if not spot.is_empty() else ""
+	var villager := _near_villager()
+	if not villager.is_empty():
+		return "💬 Sapa " + villager.data.name
 	if location == "Sawah":
 		match farm.next_action(_plot()):
 			"plant": return "🌱 Tanam (%d benih)" % state.item_count("Benih Padi")
@@ -203,10 +270,20 @@ func _action_text() -> String:
 		if state.job_id == "farmer":
 			return "💼 Kerja di sawah"
 		return "🌾 " + farm.status(_plot())
-	var villager := view.nearest_villager(player_pos)
-	if not villager.is_empty() and location.is_empty():
-		return "💬 Sapa " + villager.data.name
+	if _can_enter(location):
+		return "🚪 Masuk %s" % location
 	return "%s %s" % [KLMap.PLACES[location].icon, location] if not location.is_empty() else ""
+
+# Warga yang bisa disapa: di jalan cukup dekat, di depan sebuah tempat harus benar-benar di sampingnya.
+func _near_villager() -> Dictionary:
+	var villager := view.nearest_villager(player_pos)
+	if villager.is_empty() or location.is_empty():
+		return villager
+	var p: Vector3 = villager.actor.position
+	return villager if player_pos.distance_to(Vector2(p.x, p.z)) < 1.0 else {}
+
+func _can_enter(place: String) -> bool:
+	return KLInterior.enterable(place) and (place != "Warungku" or business.owned())
 
 func _plot() -> String:
 	return KLFarmSystem.PLOTS[KLMap.nearest_plot(player_pos)]
@@ -234,6 +311,7 @@ func report(message: String) -> void:
 	if message.is_empty():
 		return
 	KLSfx.play("error" if message.begins_with("!") else "coin")
+	_log(message)
 	hud.toast(message)
 	_after_change()
 	save()
@@ -242,11 +320,29 @@ func _after_change() -> void:
 	quests.check()
 	view.refresh_world()
 	view.mark_villagers(quests)
-	view.avatar.ride(transport.active())
+	if is_instance_valid(room):
+		if room.place == "Rumah" and _room_signature != _furniture_signature():
+			_build_room("Rumah")
+	else:
+		view.avatar.ride(transport.active())
+	view.avatar.set_carry(not route.is_empty())
 	state.changed.emit()
 
+func _log(message: String) -> void:
+	messages.push_front("%02d.%02d  %s" % [state.hour, state.minute, message.trim_prefix("!")])
+	messages.resize(mini(messages.size(), 20))
+
 func interact() -> void:
-	if busy() or not route.is_empty():
+	if busy():
+		return
+	if is_instance_valid(room):
+		_use(room.nearest(room_pos))
+		return
+	if not route.is_empty():
+		return
+	var villager := _near_villager()
+	if not villager.is_empty():
+		_talk(villager)
 		return
 	if location == "Sawah":
 		var action := farm.next_action(_plot())
@@ -256,15 +352,151 @@ func interact() -> void:
 			report(farm.act(_plot(), action))
 		return
 	if location.is_empty():
-		_talk()
 		return
+	if _can_enter(location):
+		enter_room(location)
+		return
+	_visit()
+
+# Bicara dengan penjaga atau membuka layanan di lokasi sekarang.
+func _visit() -> void:
 	if KLMenuPanel.KEEPERS[location][0] != "":
 		state.record("talk_" + location)
 		quests.check()
 	open_page(location)
 
-func _talk() -> void:
-	var villager := view.nearest_villager(player_pos)
+# --- Ruang dalam --------------------------------------------------------------
+
+func _room_offset() -> Vector2:
+	return Vector2(KLInterior.ORIGIN.x, KLInterior.ORIGIN.z)
+
+func _furniture_signature() -> Array:
+	return [state.world_flags["furniture"].duplicate(), state.home_id]
+
+func enter_room(place: String) -> void:
+	KLSfx.play("door")
+	_build_room(place)
+	room_pos = room.door() + Vector2(0, -0.5)
+	view.indoors = true
+	business.attended = place == "Warungku"
+	view.avatar.ride("")
+	view.place_player(room_pos + _room_offset(), Vector2(0, -1), true)
+	view.avatar.rotation.y = PI
+	_blink()
+
+func _build_room(place: String) -> void:
+	if is_instance_valid(room):
+		room.queue_free()
+	room = KLInterior.new()
+	room.build(place, state, business)
+	view.add_child(room)
+	room.set_process(not busy())
+	_room_signature = _furniture_signature()
+	_guest_timer = 0.0
+	if not room.walkable(room_pos):
+		room_pos = room.door() + Vector2(0, -0.5)
+
+func leave_room() -> void:
+	if not is_instance_valid(room):
+		return
+	room.queue_free()
+	room = null
+	view.indoors = false
+	business.attended = false
+	view.avatar.set_pose("")
+	view.avatar.ride(transport.active())
+	view.place_player(player_pos, Vector2.ZERO, true)
+	_blink()
+
+# Titik interaksi: tempatkan karakter pada bendanya, mainkan pose, baru hasilnya keluar.
+func _use(spot: Dictionary) -> void:
+	if spot.is_empty():
+		return
+	if spot.action == "exit":
+		KLSfx.play("door")
+		leave_room()
+		return
+	if float(spot.time) > 0.0:
+		acting = true
+		_update_pause()
+		var actor := view.avatar
+		var anchor: Vector3 = spot.anchor
+		actor.moving = false
+		actor.position = KLInterior.ORIGIN + anchor + Vector3(0, 0.03, 0)
+		actor.rotation.y = spot.yaw
+		actor.set_pose(spot.pose)
+		await get_tree().create_timer(float(spot.time)).timeout
+		acting = false
+		if is_instance_valid(view.avatar):
+			view.avatar.set_pose("")
+		room_pos = spot.stand
+		view.place_player(room_pos + _room_offset(), Vector2.ZERO)
+		_update_pause()
+	_result(spot)
+
+func _result(spot: Dictionary) -> void:
+	match spot.action:
+		"sleep": report(sleep_at_home() if life.can_sleep() or state.energy < 35 else nap_at_home())
+		"sit": report(_rest(10, 2, 2, "Duduk sebentar, kaki terasa ringan."))
+		"relax": report(_rest(30, 4, 10, "Santai di sofa. Suasana hati membaik."))
+		"tv": report(_rest(60, 0, 14, "Acaranya seru! Suasana hati membaik."))
+		"pray": report(_rest(20, 0, 8, "Hati terasa tenang."))
+		"read": report(_read())
+		"cook": open_page("cook")
+		"wardrobe": open_page("wardrobe")
+		"storage": open_page("storage")
+		"manage": open_page("Rumah")
+		"computer": open_page("jobs")
+		"talk": _talk(view.people.find(spot.who))
+		"eat", "service": _visit()
+
+func _rest(minutes: int, energy: int, cheer: int, message: String) -> String:
+	life.advance(minutes)
+	state.energy = mini(100, state.energy + energy)
+	state.cheer(cheer)
+	return message
+
+func _read() -> String:
+	life.advance(60)
+	state.cheer(3)
+	if int(state.world_flags.get("read_day", 0)) == state.day:
+		return "Membaca ulang buku tadi. Menyenangkan."
+	state.world_flags["read_day"] = state.day
+	state.add_xp(15)
+	return "Ilmu baru! +15 XP."
+
+func cook(dish: String) -> String:
+	if not shop.can_cook(dish):
+		return "!Bahan masakan kurang."
+	panel.close()
+	var stove := room.spot_for("cook").duplicate() if is_instance_valid(room) else {}
+	if not stove.is_empty():
+		stove.time = 2.2
+		stove.pose = "work"
+		stove.action = "none"
+		await _use(stove)
+	life.advance(30)
+	report(shop.cook(dish))
+	return ""
+
+func set_look(look: Dictionary) -> void:
+	state.world_flags["look"] = look.duplicate()
+	view.dress()
+
+func logout() -> String:
+	state.uid = ""
+	state.email = ""
+	state.id_token = ""
+	state.refresh_token = ""
+	firebase.restore(state)
+	return "Keluar dari akun. Permainan di perangkat ini tetap aman."
+
+func set_waypoint(at: Vector2, label: String) -> String:
+	waypoint = at
+	panel.close()
+	return "Tujuan: %s. Ikuti panah." % label
+
+func _talk(villager: Dictionary) -> void:
 	if villager.is_empty():
 		return
 	var who: String = villager.data.name
@@ -345,7 +577,9 @@ func _start_route(done: Callable) -> void:
 		var to := KLMap.entrance(stop)
 		distance += absf(to.x - from.x) + absf(to.y - from.y)
 		from = to
+	leave_room()
 	route = {"stops": stops, "done": 0, "finish": done, "elapsed": 0.0, "par": distance / WALK_SPEED * 1.25 + 8.0}
+	view.avatar.set_carry(true)
 
 func _update_route(delta: float) -> void:
 	if not busy():
@@ -428,6 +662,7 @@ func take_ojek(place: String) -> String:
 	return "Tiba di %s." % place
 
 func _teleport(place: String) -> void:
+	leave_room()
 	player_pos = KLMap.entrance(place)
 	view.place_player(player_pos, Vector2.ZERO, true)
 	_blink()
@@ -437,6 +672,8 @@ func cycle_vehicle() -> String:
 	return transport.ride(options[(options.find(transport.active()) + 1) % options.size()])
 
 func build_here(id: String) -> String:
+	if is_instance_valid(room):
+		return "!Keluar dulu ke lahan terbuka."
 	# Di belakang pemain (menjauhi kamera) agar tidak menutupi pandangan.
 	var half: float = KLConstructionSystem.RECIPES[id].size
 	var result := construction.build(id, player_pos + Vector2(-1, -1).normalized() * (half + 0.9))
@@ -492,5 +729,11 @@ func exit_to_menu() -> void:
 	exit_requested.emit()
 
 func _notification(what: int) -> void:
+	# Tombol kembali Android: tutup panel dulu, kalau tidak ada panel buka menu HP.
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST and panel != null:
+		if panel.visible:
+			panel.close()
+		elif not busy():
+			open_page("phone")
 	if what in [NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT] and state != null and life != null:
 		save()

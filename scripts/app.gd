@@ -29,6 +29,7 @@ func show_menu() -> void:
 	if is_instance_valid(game):
 		game.queue_free()
 		game = null
+	KLSfx.ambience(0.0, 12, false, true)
 	_new_view()
 	auth = KLAuthScreen.new()
 	auth.name = "AuthScreen"

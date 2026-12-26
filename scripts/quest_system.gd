@@ -164,7 +164,7 @@ func progress(quest: Dictionary) -> int:
 	var value := 0
 	match quest.get("value", ""):
 		"bank": value = state.bank
-		"wealth": value = state.cash + state.bank
+		"wealth": value = state.cash + state.bank + (int(state.businesses[0].get("balance", 0)) if not state.businesses.is_empty() else 0)
 		_: value = state.stat(quest.stat)
 	return mini(value, quest.target)
 
@@ -247,7 +247,7 @@ func befriend(who: String, points: int) -> void:
 
 func friend_title(who: String) -> String:
 	var points := friendship(who)
-	return "Sahabat" if points >= 75 else ("Teman dekat" if points >= 40 else ("Teman" if points >= 15 else "Kenalan"))
+	return "Sahabat" if points >= 75 else ("Teman dekat" if points >= 40 else ("Teman" if points >= 15 else ("Kenalan" if points > 0 else "Orang baru")))
 
 func gift(who: String, item: String) -> String:
 	var key := "gift_" + who

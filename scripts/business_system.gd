@@ -7,6 +7,8 @@ const UPGRADE_COSTS := {2: 1500000, 3: 4000000, 4: 9000000, 5: 18000000}
 const STAFF_COST := 150000
 const STAFF_SALARY := 25000
 const MAX_STAFF := 5
+const DELIVERY_MINUTES := 120
+const DAILY_SUPPLY := 100 # persediaan supplier per barang per hari
 const PRICE_LABELS := ["Normal", "+5%", "+10%", "+15%"]
 const PRODUCTS := {
 	"Beras": {"retail": 18000, "wholesale": 12000},
@@ -18,6 +20,8 @@ const PRODUCTS := {
 }
 
 var state: KLGameState
+# Saat pemain ada di warung, pelanggan datang langsung di depan mata, bukan dihitung per jam.
+var attended := false
 
 func setup(s: KLGameState) -> void:
 	state = s
@@ -25,6 +29,50 @@ func setup(s: KLGameState) -> void:
 		state.world_flags["business_history"] = []
 	if not state.world_flags.get("business_daily_report") is Dictionary:
 		state.world_flags["business_daily_report"] = _empty_report()
+
+func orders() -> Array:
+	if not state.world_flags.get("orders") is Array:
+		state.world_flags["orders"] = []
+	return state.world_flags["orders"]
+
+func incoming() -> int:
+	var total := 0
+	for order in orders():
+		total += int(order.amount)
+	return total
+
+# Kas usaha terpisah dari uang pribadi.
+func balance() -> int:
+	return int(warung().get("balance", 0))
+
+func _book(amount: int) -> void:
+	warung()["balance"] = balance() + amount
+	var column := "income" if amount > 0 else "expense"
+	warung()[column] = int(warung().get(column, 0)) + absi(amount)
+
+func withdraw() -> String:
+	var amount := balance()
+	if amount <= 0:
+		return "!Kas warung kosong."
+	warung()["balance"] = 0
+	state.cash += amount
+	return "Kas warung %s dipindah ke dompet." % KLGameState.money(amount)
+
+# Bayar dari kas usaha dulu, kekurangannya dari dompet.
+func _pay(cost: int) -> bool:
+	var from_wallet := maxi(0, cost - maxi(0, balance()))
+	if state.cash < from_wallet:
+		return false
+	state.cash -= from_wallet
+	warung()["balance"] = balance() + from_wallet
+	_book(-cost)
+	return true
+
+func can_afford(cost: int) -> bool:
+	return maxi(0, balance()) + state.cash >= cost
+
+func can_sell() -> bool:
+	return owned() and state.hour >= 7 and state.hour <= 21 and bool(warung().get("open", true)) and stock_total() > 0
 
 func _empty_report() -> Dictionary:
 	return {"day": state.day, "customers": 0, "sold": 0, "revenue": 0, "cost": 0}
@@ -121,20 +169,38 @@ func restock(product: String, amount: int) -> String:
 	var price := int(PRODUCTS.get(product, {}).get("wholesale", 0))
 	if price <= 0 or amount < 1:
 		return "!Produk tidak tersedia dari pemasok."
-	if stock_total() + amount > capacity():
+	if stock_total() + incoming() + amount > capacity():
 		return "!Rak penuh (%d). Upgrade warung." % capacity()
-	if state.cash < price * amount:
+	if supply_left(product) < amount:
+		return "!Supplier kehabisan %s hari ini." % product
+	if not _pay(price * amount):
 		return "!Uang kurang. Butuh %s." % KLGameState.money(price * amount)
-	state.cash -= price * amount
-	_add_stock(product, amount)
+	orders().append({"product": product, "amount": amount, "at": state.total_minutes() + DELIVERY_MINUTES})
+	state.world_flags["supplier"].bought[product] = DAILY_SUPPLY - supply_left(product) + amount
 	state.record("restock", amount)
-	return "Stok %s +%d." % [product, amount]
+	return "%d %s dipesan ke supplier. Tiba 2 jam lagi." % [amount, product]
+
+func supply_left(product: String) -> int:
+	var supplier: Variant = state.world_flags.get("supplier")
+	if not supplier is Dictionary or int(supplier.day) != state.day:
+		state.world_flags["supplier"] = {"day": state.day, "bought": {}}
+	return DAILY_SUPPLY - int(state.world_flags["supplier"].bought.get(product, 0))
+
+func _deliver() -> void:
+	var arrived := []
+	for order in orders().duplicate():
+		if int(order.at) <= state.total_minutes():
+			_add_stock(order.product, int(order.amount))
+			orders().erase(order)
+			arrived.append("%d %s" % [int(order.amount), order.product])
+	if not arrived.is_empty():
+		state.toast.emit("Kiriman supplier tiba: %s." % ", ".join(arrived))
 
 # Titipkan hasil sendiri (panen, ternak, ikan) supaya dijual dengan harga eceran.
 func stock_from_bag(product: String) -> String:
 	if not owned():
 		return "!Bangun warung dulu."
-	var amount := mini(state.item_count(product), capacity() - stock_total())
+	var amount := mini(state.item_count(product), capacity() - stock_total() - incoming())
 	if not PRODUCTS.has(product) or amount < 1:
 		return "!Tidak ada barang atau rak penuh."
 	state.add_item(product, -amount)
@@ -151,7 +217,8 @@ func customer_multiplier() -> float:
 func on_hour(hour: int) -> void:
 	if not owned():
 		return
-	if hour >= 7 and hour <= 21 and bool(warung().get("open", true)):
+	_deliver()
+	if not attended and hour >= 7 and hour <= 21 and bool(warung().get("open", true)):
 		_serve(hour)
 	if hour == 22:
 		_close_day()
@@ -161,29 +228,37 @@ func _serve(hour: int) -> void:
 	if hour >= 11 and hour <= 13 or hour >= 17 and hour <= 19:
 		customers += randi_range(1, 2)
 	customers = int(round(customers * customer_multiplier()))
-	var report := today()
 	for i in customers:
-		var available: Array[String] = []
-		for product in PRODUCTS:
-			if int(state.business_stock.get(product, 0)) > 0:
-				available.append(product)
-		if available.is_empty():
+		if serve_one() == 0:
 			return
-		var chosen: String = available.pick_random()
-		var quantity := mini(int(state.business_stock[chosen]), randi_range(1, 2))
-		var revenue := int(round(int(PRODUCTS[chosen].retail) * quantity * (1.0 + price_level() * 0.05)))
-		state.business_stock[chosen] = int(state.business_stock[chosen]) - quantity
-		state.cash += revenue
-		state.record("earned", revenue)
-		state.record("customer")
-		report["customers"] = int(report.get("customers", 0)) + 1
-		report["sold"] = int(report.get("sold", 0)) + quantity
-		report["revenue"] = int(report.get("revenue", 0)) + revenue
+
+# Satu pelanggan membeli 1-2 barang. Mengembalikan uang yang dibayar (0 = stok habis).
+func serve_one() -> int:
+	var available: Array[String] = []
+	for product in PRODUCTS:
+		if int(state.business_stock.get(product, 0)) > 0:
+			available.append(product)
+	if available.is_empty():
+		return 0
+	var report := today()
+	var chosen: String = available.pick_random()
+	var quantity := mini(int(state.business_stock[chosen]), randi_range(1, 2))
+	var revenue := int(round(int(PRODUCTS[chosen].retail) * quantity * (1.0 + price_level() * 0.05)))
+	state.business_stock[chosen] = int(state.business_stock[chosen]) - quantity
+	_book(revenue)
+	state.record("earned", revenue)
+	state.record("customer")
+	report["customers"] = int(report.get("customers", 0)) + 1
+	report["sold"] = int(report.get("sold", 0)) + quantity
+	report["revenue"] = int(report.get("revenue", 0)) + revenue
+	return revenue
 
 func _close_day() -> void:
 	var report := today()
 	var cost := 5000 + int(report.get("customers", 0)) * 500 + staff() * STAFF_SALARY
-	state.cash = maxi(0, state.cash - cost)
+	if not _pay(cost):
+		cost = maxi(0, balance()) + state.cash
+		_pay(cost)
 	report["cost"] = cost
 	report["day"] = state.day
 	if int(report.get("customers", 0)) >= 10:

@@ -42,6 +42,10 @@ func raise_level(job_id: String) -> int:
 func salary(job_id: String) -> int:
 	return int(JOBS[job_id].salary * (1.0 + raise_level(job_id) * 0.1))
 
+# Suasana hati memengaruhi hasil kerja: 0.9 saat murung sampai 1.1 saat bahagia.
+func mood_factor() -> float:
+	return 0.9 + state.mood * 0.002
+
 func rank(job_id: String) -> String:
 	return RANKS[raise_level(job_id)]
 
@@ -79,7 +83,7 @@ func shift_problem() -> String:
 # score 0..1: hasil kerja memengaruhi upah.
 func finish_shift(score: float) -> String:
 	var id := state.job_id
-	var pay := int(round(salary(id) * (0.6 + 0.5 * clampf(score, 0.0, 1.0)) / 500.0)) * 500
+	var pay := int(round(salary(id) * (0.6 + 0.5 * clampf(score, 0.0, 1.0)) * mood_factor() / 500.0)) * 500
 	var before := raise_level(id)
 	state.use_energy(int(JOBS[id].energy))
 	state.cash += pay

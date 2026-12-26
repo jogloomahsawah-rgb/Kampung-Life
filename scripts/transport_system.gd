@@ -2,9 +2,9 @@ extends Node
 class_name KLTransportSystem
 
 const VEHICLES := {
-	"bicycle": {"name": "Sepeda", "icon": "🚲", "price": 350000, "speed": 1.45},
-	"motorcycle": {"name": "Motor Bekas", "icon": "🛵", "price": 4500000, "speed": 1.9},
-	"car": {"name": "Mobil Keluarga", "icon": "🚗", "price": 35000000, "speed": 2.3}
+	"bicycle": {"name": "Sepeda", "icon": "🚲", "price": 350000, "speed": 1.45, "burn": 0.0, "wear": 0.006, "tank": 0, "service": 15000},
+	"motorcycle": {"name": "Motor Bekas", "icon": "🛵", "price": 4500000, "speed": 1.9, "burn": 0.03, "wear": 0.01, "tank": 40000, "service": 90000},
+	"car": {"name": "Mobil Keluarga", "icon": "🚗", "price": 35000000, "speed": 2.3, "burn": 0.045, "wear": 0.01, "tank": 220000, "service": 450000}
 }
 const FARE := 5000
 
@@ -19,7 +19,45 @@ func active() -> String:
 
 func speed_multiplier() -> float:
 	var id := active()
-	return float(VEHICLES[id].speed) if not id.is_empty() else 1.0
+	if id.is_empty():
+		return 1.0
+	if level("fuel", id) <= 0.0:
+		return 0.6 # didorong
+	return float(VEHICLES[id].speed) * (0.7 if level("condition", id) < 20.0 else 1.0)
+
+# key: "fuel" atau "condition", 0..100
+func level(key: String, id: String) -> float:
+	return float(state.world_flags.get(key, {}).get(id, 100.0))
+
+func _set_level(key: String, id: String, value: float) -> void:
+	if not state.world_flags.get(key) is Dictionary:
+		state.world_flags[key] = {}
+	state.world_flags[key][id] = clampf(value, 0.0, 100.0)
+
+func travel(meters: float) -> void:
+	var id := active()
+	if id.is_empty() or meters <= 0.0:
+		return
+	var had := level("fuel", id)
+	if float(VEHICLES[id].burn) > 0.0:
+		_set_level("fuel", id, had - meters * float(VEHICLES[id].burn))
+		if had > 0.0 and level("fuel", id) <= 0.0:
+			state.toast.emit("!Bensin habis. Dorong ke Bengkel atau jalan kaki.")
+	_set_level("condition", id, level("condition", id) - meters * float(VEHICLES[id].wear))
+
+func care_cost(key: String, id: String) -> int:
+	var full := int(VEHICLES[id].tank if key == "fuel" else VEHICLES[id].service)
+	return int(ceil(full * (100.0 - level(key, id)) / 100.0 / 500.0)) * 500
+
+func care(key: String, id: String) -> String:
+	var cost := care_cost(key, id)
+	if cost <= 0:
+		return "!Belum perlu."
+	if state.cash < cost:
+		return "!Uang kurang. Butuh %s." % KLGameState.money(cost)
+	state.cash -= cost
+	_set_level(key, id, 100.0)
+	return "%s %s." % [VEHICLES[id].name, "terisi penuh" if key == "fuel" else "selesai diservis"]
 
 func buy(id: String) -> String:
 	if not VEHICLES.has(id):

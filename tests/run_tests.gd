@@ -27,6 +27,8 @@ func _run() -> void:
 	_test_ground()
 	_test_map()
 	_test_economy()
+	_test_rooms()
+	_test_villagers()
 	await _test_game()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SAVE))
 	print("%d pemeriksaan, %d gagal" % [checks, failures])
@@ -134,6 +136,197 @@ func _test_economy() -> void:
 	for quest in KLQuestSystem.MAIN:
 		check(quest.at in KLMap.location_names() + ["", "job"], "lokasi misi %s ada" % quest.title)
 
+# Semua titik interaksi di setiap ruangan harus bisa dicapai dari pintu.
+func _test_rooms() -> void:
+	var s := KLGameState.new()
+	s.world_flags["furniture"] = KLHousingSystem.FURNITURE.keys()
+	for place in KLInterior.ROOMS:
+		var room := KLInterior.new()
+		room.build(place, s, null)
+		var step := 0.1
+		var start := Vector2i(((room.door() + Vector2(0, -0.5)) / step).round())
+		check(room.walkable(Vector2(start) * step), "pintu %s bebas" % place)
+		var seen := {start: true}
+		var queue: Array[Vector2i] = [start]
+		while not queue.is_empty():
+			var cell: Vector2i = queue.pop_back()
+			for d in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+				if not seen.has(cell + d) and room.walkable(Vector2(cell + d) * step):
+					seen[cell + d] = true
+					queue.append(cell + d)
+		for spot in room.spots:
+			var near := false
+			for cell in seen:
+				near = near or (Vector2(cell) * step).distance_to(spot.stand) < 0.2
+			check(near, "%s: %s bisa dicapai" % [place, spot.label])
+		for i in room.blocks.size():
+			for j in range(i + 1, room.blocks.size()):
+				check(not room.blocks[i].intersects(room.blocks[j]), "%s: perabot %d & %d tidak bertumpuk" % [place, i, j])
+		for guest in KLInterior.ROOMS[place].guests:
+			check(guest[3] == "sit" or room.walkable(Vector2(guest[0], guest[1])), "%s: tempat warga bebas" % place)
+		room.free()
+	s.free()
+
+# Jadwal warga: tujuan sah, rute hanya lewat tempat yang bisa dilalui.
+func _test_villagers() -> void:
+	for i in KLVillagers.PEOPLE.size():
+		var data: Dictionary = KLVillagers.PEOPLE[i]
+		check(KLVillagers.goal_at(i, 9.0) == data.work and KLVillagers.goal_at(i, 23.0) == "home", "jadwal %s" % data.name)
+		var from := KLVillagers.spot("home", i)
+		for hour in [9.0, 12.5, 14.0, 17.0, 20.0, 22.0]:
+			var to := KLVillagers.spot(KLVillagers.goal_at(i, hour), i)
+			check(KLMap.is_walkable(to), "%s: tujuan pukul %s bebas" % [data.name, hour])
+			var path := KLVillagers.route(from, to, true)
+			check(path[-1] == to, "%s sampai tujuan" % data.name)
+			var at := from
+			var blocked := Vector2.INF
+			for point in path:
+				for n in 40:
+					var p := at.lerp(point, n / 40.0)
+					if not KLMap.is_walkable(p):
+						blocked = p
+				at = point
+			check(blocked == Vector2.INF, "%s pukul %s menembus %s" % [data.name, hour, blocked])
+			from = to
+
+# Pakai benda di ruangan, seperti pemain berdiri di depannya lalu menekan tombol aksi.
+func use(g: KLGame, action: String) -> void:
+	var spot := g.room.spot_for(action)
+	check(not spot.is_empty(), "ada titik %s" % action)
+	g.room_pos = spot.stand
+	await frames(2)
+	check(g.room.nearest(g.room_pos).get("action", "") == action, "tombol aksi menunjuk %s" % action)
+	g.interact()
+	while g.acting:
+		await process_frame
+	await frames(1)
+
+func _test_home_life(g: KLGame) -> void:
+	var s := g.state
+	g.panel.close()
+	g._teleport("Rumah")
+	await frames(2)
+	g.interact()
+	check(g.room.place == "Rumah" and g.state.position == g.player_pos, "masuk rumah, posisi luar tetap tersimpan")
+	s.hour = 20
+	var day := s.day
+	g.room_pos = g.room.spot_for("sleep").stand
+	await frames(2)
+	g.interact()
+	await frames(2)
+	check(g.view.avatar.pose == "sleep" and not g.life.running, "berbaring di kasur")
+	while g.acting:
+		await process_frame
+	check(s.day == day + 1 and s.hour == 6 and g.view.avatar.pose == "", "bangun pagi")
+	s.mood = 40
+	await use(g, "tv")
+	check(s.mood > 40, "menonton TV memperbaiki suasana hati")
+	s.add_item("Beras", 1)
+	s.add_item("Telur", 1)
+	var had := s.item_count("Nasi Goreng")
+	await use(g, "cook")
+	check(g.panel.page == "cook", "kompor membuka menu masak")
+	await g.cook("Nasi Goreng")
+	check(s.item_count("Nasi Goreng") == had + 2, "memasak dua porsi")
+	check((await g.cook("Ikan Bakar")).begins_with("!") or s.item_count("Ikan") > 0, "tanpa bahan tidak bisa masak")
+	await use(g, "storage")
+	check(not g.shop.put_away("Nasi Goreng").begins_with("!") and s.item_count("Nasi Goreng") == 0, "simpan di lemari")
+	check(not g.shop.take_out("Nasi Goreng").begins_with("!") and s.item_count("Nasi Goreng") == had + 2, "ambil dari lemari")
+	g.panel.close()
+	await use(g, "wardrobe")
+	g.set_look({"shirt": 3, "extra": 1})
+	check(int(s.world_flags["look"].shirt) == 3 and is_instance_valid(g.view.avatar), "ganti pakaian")
+	g.panel.close()
+	g.report(g.housing.buy_furniture("sofa"))
+	check(not g.room.spot_for("relax").is_empty(), "sofa yang dibeli langsung muncul")
+	g.room_pos = g.room.door()
+	await frames(2)
+	g.interact()
+	check(not is_instance_valid(g.room) and not g.view.indoors, "keluar rumah")
+
+func _test_new_systems(g: KLGame) -> void:
+	var s := g.state
+	# Bensin dan servis.
+	g.report(g.transport.buy("motorcycle"))
+	var speed := g.transport.speed_multiplier()
+	g.transport.travel(10000)
+	check(g.transport.level("fuel", "motorcycle") == 0.0 and g.transport.speed_multiplier() < 1.0 and speed > 1.0, "bensin habis memperlambat")
+	check(not g.transport.care("fuel", "motorcycle").begins_with("!") and not g.transport.care("condition", "motorcycle").begins_with("!"), "isi bensin & servis")
+	check(g.transport.speed_multiplier() == speed, "motor kembali normal")
+	g.report(g.transport.ride("bicycle"))
+	# Pembukuan warung: kas terpisah, kiriman butuh waktu, supplier terbatas.
+	s.world_flags["orders"] = []
+	s.business_stock = {"Beras": 5}
+	g.business.warung()["balance"] = 200000
+	var cash := s.cash
+	check(not g.business.restock("Telur", 10).begins_with("!") and s.cash == cash and g.business.balance() == 162000, "kulakan dari kas usaha")
+	check(int(s.business_stock.get("Telur", 0)) == 0, "kiriman belum tiba")
+	check(g.business.restock("Telur", 95).begins_with("!"), "supplier terbatas per hari")
+	s.hour = 1
+	s.world_flags["orders"][0].at = s.total_minutes() + 120
+	g.life.advance(180)
+	check(int(s.business_stock.get("Telur", 0)) == 10, "kiriman tiba")
+	g.report(g.business.withdraw())
+	check(s.cash >= cash + 162000 and g.business.balance() == 0, "tarik kas usaha")
+	# Pelanggan terlihat datang, memilih, membayar, dan pulang.
+	s.hour = 9
+	s.minute = 0
+	g._teleport("Warungku")
+	await frames(2)
+	g.interact()
+	check(g.room.place == "Warungku" and g.business.attended, "masuk warung sendiri")
+	var served := s.stat("customer")
+	g.room._next_customer = 0.0
+	var guard := 0
+	while s.stat("customer") == served and guard < 2400:
+		await process_frame
+		guard += 1
+	check(s.stat("customer") == served + 1 and g.business.balance() > 0, "pelanggan membayar di kasir")
+	g.leave_room()
+	# Sewa rumah.
+	s.world_flags["rented"] = ""
+	var home := s.home_id
+	check(not g.housing.rent_home("modern_house").begins_with("!") and g.housing.renting(), "menyewa rumah")
+	check(g.housing.upgrade_home().begins_with("!"), "rumah sewa tidak bisa direnovasi")
+	s.day = 15
+	cash = s.cash
+	g.housing.on_new_day()
+	check(cash - s.cash == int(KLHousingSystem.HOMES["modern_house"].rent) + g.housing.bill(), "sewa mingguan ditarik")
+	s.cash = 0
+	g.housing.on_new_day()
+	check(s.home_id == "family_house" and not g.housing.renting(), "gagal bayar sewa kembali ke rumah keluarga")
+	s.cash = cash
+	g.housing.buy_home(home)
+	# Tujuan di peta dan warga di dalam bangunan.
+	g.report(g.set_waypoint(KLMap.entrance("Masjid"), "Masjid"))
+	await frames(2)
+	check(g.view.guide_target == KLMap.entrance("Masjid"), "panah menuju tujuan pilihan")
+	g._teleport("Masjid")
+	await frames(2)
+	check(not g.waypoint.is_finite(), "tujuan selesai saat tiba")
+	s.hour = 9
+	g.view.people.snap(9.0)
+	g._teleport("Balai Desa")
+	await frames(2)
+	g.interact()
+	await frames(3)
+	var talk := g.room.spot_for("talk")
+	check(talk.get("who", "") == "Pak RT", "warga yang bekerja terlihat di dalam bangunan")
+	await use(g, "talk")
+	check(g.panel.page == "warga:Pak RT", "menyapa warga di dalam bangunan")
+	g.panel.close()
+	g.leave_room()
+	# Berjalan antar jadwal sampai tiba.
+	g.view.people.snap(11.9)
+	for i in 4000:
+		g.view.people.advance(0.05, 12.9, Vector2.INF)
+	check(g.view.people.occupants("Warung Makan").size() >= 3, "warga makan siang di warung")
+	s.world_flags.erase("look")
+	g.view.dress()
+	s.uid = "tes"
+	g.logout()
+	check(s.uid.is_empty() and g.firebase.user_id.is_empty(), "logout")
+
 # Bermain seperti pemain yang teliti.
 func play(game: Control) -> void:
 	if game is KLTimingGame:
@@ -162,7 +355,9 @@ func _test_game() -> void:
 	g._teleport("Balai Desa")
 	await frames(2)
 	g.interact()
-	check(g.panel.visible and g.panel.page == "Balai Desa", "interaksi membuka halaman lokasi")
+	check(is_instance_valid(g.room) and g.room.place == "Balai Desa", "interaksi di pintu masuk ke bangunan")
+	await use(g, "service")
+	check(g.panel.visible and g.panel.page == "Balai Desa", "bicara dengan penjaga membuka layanan")
 	check(g.quests.main_index() == 1, "misi menyapa selesai")
 	check(not g.life.running, "waktu berhenti saat panel terbuka")
 	g.panel.close()
@@ -224,7 +419,7 @@ func _test_game() -> void:
 	check(s.bank > 500000, "bunga tabungan")
 
 	# Semua halaman harus bisa digambar dengan data terisi.
-	for page in KLMenuPanel.KEEPERS.keys() + ["bag", "quests", "travel", "phone", "build", "profile", "settings", "job", "jobs", "ventures"]:
+	for page in KLMenuPanel.KEEPERS.keys() + ["bag", "quests", "travel", "phone", "build", "profile", "settings", "job", "jobs", "ventures", "cook", "wardrobe", "storage", "bank", "messages", "property"]:
 		g.open_page(page)
 		await process_frame
 		check(g.panel._list.get_child_count() > 0, "halaman %s berisi" % page)
@@ -245,9 +440,10 @@ func _test_game() -> void:
 	# Sapa warga sungguhan, lalu bantu satu permintaan.
 	g.panel.close()
 	s.hour = 10
-	var actor: Dictionary = g.view.villagers[0]
+	g.leave_room()
+	var actor: Dictionary = g.view.people.list[0]
 	g.player_pos = Vector2(actor.actor.position.x, actor.actor.position.z)
-	g._talk()
+	g._talk(actor)
 	var who_near: String = g.panel.page.trim_prefix("warga:")
 	check(g.panel.page.begins_with("warga:"), "menyapa membuka halaman warga")
 	g.report(g.quests.accept_side(who_near))
@@ -377,6 +573,11 @@ func _test_game() -> void:
 	g.housing.on_new_day()
 	check(cash_before - s.cash == g.housing.bill(), "tagihan mingguan dibayar")
 	g.business.warung()["open"] = true
+	s.hour = 10
+	s.minute = 0
+
+	await _test_home_life(g)
+	await _test_new_systems(g)
 	s.hour = 10
 	s.minute = 0
 

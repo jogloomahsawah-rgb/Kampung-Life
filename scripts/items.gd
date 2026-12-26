@@ -5,6 +5,8 @@ class_name KLItems
 # Harga jual barang toko selalu di bawah harga beli supaya tidak bisa diputar jadi uang gratis.
 const DATA := {
 	"Nasi Goreng": {"icon": "🍛", "buy": 15000, "sell": 0, "type": "food", "restore": 40},
+	"Ikan Bakar": {"icon": "🐟", "buy": 0, "sell": 0, "type": "food", "restore": 60},
+	"Sayur Sop": {"icon": "🍲", "buy": 0, "sell": 0, "type": "food", "restore": 35},
 	"Roti": {"icon": "🍞", "buy": 8000, "sell": 0, "type": "food", "restore": 20},
 	"Air Mineral": {"icon": "💧", "buy": 4000, "sell": 0, "type": "drink", "restore": 40},
 	"Beras": {"icon": "🍚", "buy": 14000, "sell": 11000, "type": "goods"},

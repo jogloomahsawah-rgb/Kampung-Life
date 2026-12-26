@@ -47,6 +47,8 @@ func _hourly_needs(sleeping: bool) -> void:
 	state.thirst = maxi(0, state.thirst - (1 if sleeping else 5))
 	if not sleeping:
 		state.energy = maxi(0, state.energy - 2)
+	var gloomy := int(state.hunger < 25) + int(state.thirst < 25) + int(state.energy < 20)
+	state.cheer(4 if sleeping else -2 - gloomy * 3)
 	if state.hunger == 0 or state.thirst == 0:
 		if not sleeping:
 			state.health = maxi(0, state.health - 10)
