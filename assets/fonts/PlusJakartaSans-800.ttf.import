@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://c603j6o8vuryh"
-path="res://.godot/imported/Baloo2-SemiBold.ttf-c2cd88ddedddb06f5d0e87343eb3942b.fontdata"
+uid="uid://c542px1qvv8kj"
+path="res://.godot/imported/PlusJakartaSans-800.ttf-ce2e1fa18bb1bbfe862c79b2048fb50a.fontdata"
 
 [deps]
 
-source_file="res://assets/fonts/Baloo2-SemiBold.ttf"
-dest_files=["res://.godot/imported/Baloo2-SemiBold.ttf-c2cd88ddedddb06f5d0e87343eb3942b.fontdata"]
+source_file="res://assets/fonts/PlusJakartaSans-800.ttf"
+dest_files=["res://.godot/imported/PlusJakartaSans-800.ttf-ce2e1fa18bb1bbfe862c79b2048fb50a.fontdata"]
 
 [params]
 

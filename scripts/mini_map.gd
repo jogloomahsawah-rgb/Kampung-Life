@@ -1,15 +1,64 @@
 extends Control
 class_name KLMiniMap
 
+# Dua wujud: peta bulat kecil di layar permainan (berputar mengikuti kamera) dan peta besar di menu.
+const SPAN := 92.0 # meter yang terlihat di peta kecil
+
 var game: Node
+var compact := false
 var _press := Vector2.ZERO
+var _material: ShaderMaterial
+var _land: ColorRect
+var _marks: Control
+var _center := Vector2.ZERO
+var _span := Vector2.ONE
+var _forward := Vector2(0, -1)
 
 func _ready() -> void:
-	custom_minimum_size = Vector2(0, 176)
-	mouse_filter = Control.MOUSE_FILTER_PASS
+	mouse_filter = Control.MOUSE_FILTER_IGNORE if compact else Control.MOUSE_FILTER_PASS
+	if not compact:
+		custom_minimum_size = Vector2(0, 300)
+	_material = ShaderMaterial.new()
+	_material.shader = load("res://shaders/map.gdshader")
+	_material.set_shader_parameter("map_a", load("res://assets/ground/tanah_a.png"))
+	_material.set_shader_parameter("map_b", load("res://assets/ground/tanah_b.png"))
+	_material.set_shader_parameter("round_mask", 1.0 if compact else 0.0)
+	_land = ColorRect.new()
+	_land.material = _material
+	_land.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_land.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(_land)
+	_marks = Control.new()
+	_marks.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_marks.clip_contents = not compact
+	_marks.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_marks.draw.connect(_draw_marks)
+	add_child(_marks)
+
+func _process(_delta: float) -> void:
+	if game == null or not is_visible_in_tree():
+		return
+	if compact:
+		_center = game.player_pos
+		_span = Vector2.ONE * SPAN
+		_forward = Vector2(sin(game.view.yaw), cos(game.view.yaw))
+	else:
+		# Seluruh dunia muat di dalam kotak, apa pun bentuk layarnya.
+		var world := KLMap.LIMIT * 2.0 + Vector2(6, 6)
+		var scale := maxf(world.x / maxf(1.0, size.x), world.y / maxf(1.0, size.y))
+		_span = size * scale
+	_material.set_shader_parameter("center", _center)
+	_material.set_shader_parameter("span", _span)
+	_material.set_shader_parameter("forward", _forward)
+	_marks.queue_redraw()
 
 func _point(p: Vector2) -> Vector2:
-	return (p / (KLMap.LIMIT * 2.0) + Vector2(0.5, 0.5)) * size
+	var d := p - _center
+	return Vector2(d.dot(Vector2(-_forward.y, _forward.x)), -d.dot(_forward)) / _span * size + size * 0.5
+
+func _world(at: Vector2) -> Vector2:
+	var q := (at - size * 0.5) / size * _span
+	return _center + Vector2(-_forward.y, _forward.x) * q.x - _forward * q.y
 
 # Ketuk peta untuk memasang tujuan. Dibedakan dari gerakan menggeser daftar.
 func _gui_input(event: InputEvent) -> void:
@@ -22,43 +71,53 @@ func _gui_input(event: InputEvent) -> void:
 
 func pick(at: Vector2) -> void:
 	var best := ""
-	var distance := 34.0
+	var distance := 26.0
 	for place in KLMap.location_names():
 		var d := at.distance_to(_point(KLMap.entrance(place)))
 		if d < distance:
 			distance = d
 			best = place
 	if best.is_empty():
-		var world := (at / size - Vector2(0.5, 0.5)) * KLMap.LIMIT * 2.0
+		var world := _world(at)
 		if KLMap.is_walkable(world):
 			game.report(game.set_waypoint(world, "titik di peta"))
 		return
 	game.report(game.set_waypoint(KLMap.entrance(best), best))
 
-func _draw() -> void:
-	draw_style_box(KLUi.style(Color("#a7c97a"), 12, 0), Rect2(Vector2.ZERO, size))
-	for i in KLMap.RIVER.size() - 1:
-		var a := _point(KLMap.to_world(KLMap.RIVER[i]))
-		var b := _point(KLMap.to_world(KLMap.RIVER[i + 1]))
-		if a.x > size.x or b.x < 0:
-			# Potong ruas yang keluar dari kotak peta.
-			var edge := size.x if a.x > size.x else 0.0
-			var cut := a.lerp(b, (edge - a.x) / (b.x - a.x))
-			if a.x > size.x: a = cut
-			else: b = cut
-		draw_line(a, b, Color("#4d9db4"), 6.0, true)
-	var road := Color("#e9d7a8")
-	for x in KLMap.ROADS_X:
-		draw_line(_point(KLMap.to_world(Vector2(x, -58))), _point(KLMap.to_world(Vector2(x, 47.5))), road, 4.0)
-	for r in KLMap.ROADS_Z:
-		draw_line(_point(KLMap.to_world(Vector2(r[1], r[0]))), _point(KLMap.to_world(Vector2(r[2], r[0]))), road, 4.0)
+# Titik di luar lingkaran ditarik ke tepinya.
+func _clamped(p: Vector2, margin := 9.0) -> Vector2:
+	if not compact:
+		return p
+	var d := p - size * 0.5
+	return size * 0.5 + d.limit_length(size.x * 0.5 - margin)
+
+func _draw_marks() -> void:
+	var font := KLUi.font()
 	for place in KLMap.location_names():
+		var at := _point(KLMap.entrance(place))
+		if compact:
+			if at.distance_to(size * 0.5) < size.x * 0.5 - 8.0:
+				_marks.draw_circle(at, 3.6, Color("#1a1f27"))
+				_marks.draw_circle(at, 2.6, KLUi.GOLD)
+			continue
 		var icon: String = "🌾" if place == "Sawah" else KLMap.PLACES[place].icon
-		var at: Vector2 = KLMap.plot_center(2) if place == "Sawah" else KLMap.to_world(KLMap.PLACES[place].at)
-		draw_string(KLUi.font(), _point(at) + Vector2(-13, 8), icon, HORIZONTAL_ALIGNMENT_LEFT, -1, 21)
+		_marks.draw_circle(at, 12, Color(0.06, 0.08, 0.11, 0.85))
+		_marks.draw_string(font, at + Vector2(-9, 6), icon, HORIZONTAL_ALIGNMENT_LEFT, -1, 15)
+	if not compact:
+		_marks.draw_string_outline(KLUi.title_font(), _point(Vector2(-84, -58)), "DESA SUKAMAJU", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, 6, Color(0, 0, 0, 0.6))
+		_marks.draw_string(KLUi.title_font(), _point(Vector2(-84, -58)), "DESA SUKAMAJU", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, KLUi.GOLD)
+		_marks.draw_string_outline(KLUi.title_font(), _point(Vector2(44, -58)), "KOTA SUKARAJA", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, 6, Color(0, 0, 0, 0.6))
+		_marks.draw_string(KLUi.title_font(), _point(Vector2(44, -58)), "KOTA SUKARAJA", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, KLUi.GOLD)
 	var guide: Vector2 = game.outdoor_target()
 	if guide.is_finite():
-		draw_arc(_point(guide), 13, 0, TAU, 24, KLUi.RED, 3.0, true)
+		var at := _clamped(_point(guide))
+		for step in [[8.5, Color("#14181f")], [6.5, KLUi.GOLD]]:
+			var r: float = step[0]
+			_marks.draw_colored_polygon(PackedVector2Array([at + Vector2(0, -r), at + Vector2(r * 0.8, 0), at + Vector2(0, r), at + Vector2(-r * 0.8, 0)]), step[1])
 	var me := _point(game.player_pos)
-	draw_circle(me, 8, Color.WHITE)
-	draw_circle(me, 5.5, Color("#d8433b"))
+	var way: float = game.view.avatar.rotation.y
+	var tip := _point(game.player_pos + Vector2(sin(way), cos(way))) - me
+	tip = tip.normalized()
+	for step in [[11.0, Color("#14181f")], [8.5, Color.WHITE]]:
+		var r: float = step[0]
+		_marks.draw_colored_polygon(PackedVector2Array([me + tip * r, me + tip.orthogonal() * r * 0.75 - tip * r * 0.8, me - tip * r * 0.35, me - tip.orthogonal() * r * 0.75 - tip * r * 0.8]), step[1])

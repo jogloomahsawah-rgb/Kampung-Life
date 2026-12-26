@@ -389,7 +389,7 @@ func _draw_item(kind: String, at: Vector2, degrees: float, state: KLGameState) -
 		"plant":
 			k.pole(Vector3(at.x, 0.2, at.y), 0.2, 0.4, Color("#b5674a"))
 			for i in 5:
-				k.add("blob", Vector3(at.x + cos(i * 1.3) * 0.18, 0.7 + (i % 2) * 0.22, at.y + sin(i * 1.3) * 0.18), Vector3(0.2, 0.28, 0.2), KLVillageBuilder.LEAF[i % 3], Vector3.ZERO, "leaf")
+				k.add("blob", Vector3(at.x + cos(i * 1.3) * 0.18, 0.7 + (i % 2) * 0.22, at.y + sin(i * 1.3) * 0.18), Vector3(0.2, 0.28, 0.2), [Color("#4f8a3c"), Color("#6ba34a"), Color("#3f7434")][i % 3], Vector3.ZERO, "leaf")
 		"fan":
 			k.pole(Vector3(at.x, 0.5, at.y), 0.04, 1.0, Color("#8a979c"))
 			k.pole(Vector3(at.x, 1.15, at.y), 0.28, 0.1, Color("#cfe0e6"), Vector3(90, 0, 0))

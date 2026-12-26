@@ -12,6 +12,7 @@ const RECIPES := {
 const RENT := {"pondok": 30000, "toko": 60000}
 const REPUTATION := {"pagar": 1, "gazebo": 3}
 const BASE_LIMIT := 3
+const MAP := 4 # versi peta; naikkan bila tata letak dunia berubah
 const LAND := {
 	"small_land": {"name": "Tanah Kecil", "price": 1500000, "slots": 4},
 	"medium_land": {"name": "Tanah Sedang", "price": 5000000, "slots": 8},
@@ -32,6 +33,26 @@ func setup(s: KLGameState) -> void:
 		if building is Dictionary and RECIPES.has(building.get("recipe", "")) and building.has("wx"):
 			kept.append(building)
 	state.world_flags["constructions"] = kept
+	if int(state.world_flags.get("map", 0)) < MAP and not kept.is_empty():
+		_relocate(kept)
+	state.world_flags["map"] = MAP
+
+# Peta berganti: bangunan lama dipindah ke rumput kosong terdekat di sekitar desa, tidak ada yang hilang.
+func _relocate(buildings: Array) -> void:
+	var placed := []
+	for building in buildings:
+		var half := float(RECIPES[building.recipe].size)
+		var found := false
+		for i in 4000:
+			var at := KLMap.entrance("Rumah") + Vector2.from_angle(i * 2.39996) * sqrt(i) * 1.6
+			if KLMap.is_buildable(at, half) and placed.all(func(o): return o[0].distance_to(at) > (half + o[1]) * 1.45 + 0.3):
+				placed.append([at, half])
+				building.wx = at.x
+				building.wz = at.y
+				found = true
+				break
+		if not found:
+			push_warning("Tidak ada lahan untuk %s" % building.recipe)
 
 func built() -> Array:
 	return state.world_flags["constructions"]
@@ -71,7 +92,7 @@ func missing(recipe_id: String) -> String:
 		parts.append("uang")
 	return ", ".join(parts)
 
-func build(recipe_id: String, at: Vector2) -> String:
+func build(recipe_id: String, at: Vector2, yaw := 0.0) -> String:
 	if not RECIPES.has(recipe_id):
 		return "!Bangunan tidak ditemukan."
 	if built().size() >= limit():
@@ -89,7 +110,7 @@ func build(recipe_id: String, at: Vector2) -> String:
 	state.cash -= int(recipe.price)
 	for material in recipe.materials:
 		state.add_item(material, -int(recipe.materials[material]))
-	built().append({"recipe": recipe_id, "wx": at.x, "wz": at.y})
+	built().append({"recipe": recipe_id, "wx": at.x, "wz": at.y, "yaw": roundf(yaw)})
 	state.reputation += int(REPUTATION.get(recipe_id, 0))
 	state.record("construct")
 	state.add_xp(20)

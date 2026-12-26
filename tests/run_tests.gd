@@ -1,6 +1,7 @@
 extends SceneTree
 
 # Jalankan: godot --headless --path . --fixed-fps 60 --script res://tests/run_tests.gd
+# Tambahkan "-- peta" atau "-- main" untuk menjalankan separuhnya saja (bisa paralel, pakai HOME berbeda).
 # Tes memakai file save terpisah, jadi save asli tidak tersentuh.
 const TEST_SAVE := "user://test_save.json"
 var failures := 0
@@ -21,15 +22,20 @@ func frames(count: int) -> void:
 
 func _run() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SAVE))
-	_test_money()
-	_test_save()
-	_test_backup()
-	_test_ground()
-	_test_map()
-	_test_economy()
-	_test_rooms()
-	_test_villagers()
-	await _test_game()
+	var part := " ".join(OS.get_cmdline_user_args())
+	if part != "main":
+		_test_ground()
+		_test_map()
+		_test_villagers()
+		_test_relocation()
+	if part != "peta":
+		_test_money()
+		_test_save()
+		_test_backup()
+		_test_economy()
+		_test_rooms()
+		_test_characters()
+		await _test_game()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SAVE))
 	print("%d pemeriksaan, %d gagal" % [checks, failures])
 	if failures == 0:
@@ -60,15 +66,24 @@ func _test_backup() -> void:
 
 func _test_ground() -> void:
 	# Peta tanah dipanggang; tes ini gagal bila tata letak berubah tanpa memanggang ulang.
-	var map: Image = (load("res://assets/ground/ground_map.png") as Texture2D).get_image()
-	for i in 200:
-		var x := -64.0 + i * 0.64
-		var uv := Vector2(x, KLMap.river_z(x)) / Vector2(136, 48) + Vector2(0.5, 0.5)
-		var m := map.get_pixelv(Vector2i(uv * Vector2(map.get_size())))
-		if m.b > 0.45:
-			check(false, "sungai di peta tanah cocok dengan KLMap")
-			return
-	check(true, "sungai di peta tanah cocok dengan KLMap")
+	var a: Image = (load("res://assets/ground/tanah_a.png") as Texture2D).get_image()
+	var b: Image = (load("res://assets/ground/tanah_b.png") as Texture2D).get_image()
+	var read := func(image: Image, p: Vector2) -> Color:
+		return image.get_pixelv(Vector2i((p / KLMap.AREA + Vector2(0.5, 0.5)) * Vector2(image.get_size())))
+	var wrong := 0
+	for p in KLMap.river_path():
+		if absf(p.y) < 90 and KLMap.road_distance(p) > 3.0:
+			wrong += int(read.call(a, p).b > 0.4)
+	check(wrong == 0, "sungai di peta tanah cocok dengan KLMap")
+	for r in KLMap.ROADS.size():
+		var channel: int = {"dirt": 0, "asphalt": 1, "paving": 3}[KLMap.ROADS[r].kind]
+		for p in KLMap.paths()[r]:
+			if absf(p.x) < 140 and absf(p.y) < 92 and KLMap.river_distance(p) > KLMap.RIVER_HALF + 1.0:
+				wrong += int(read.call(a, p)[channel] > 0.5)
+	check(wrong == 0, "jalan di peta tanah cocok dengan KLMap (%d meleset)" % wrong)
+	for lot in KLMap.lots():
+		wrong += int(read.call(b, lot.at).r > 0.5)
+	check(wrong == 0, "bangunan di peta tanah cocok dengan KLMap (%d meleset)" % wrong)
 
 func _test_save() -> void:
 	var a := KLGameState.new()
@@ -95,7 +110,7 @@ func _test_save() -> void:
 
 # Isi banjir di atas grid: semua lokasi harus bisa dicapai jalan kaki dari rumah.
 func _test_map() -> void:
-	var step := 0.4
+	var step := 0.5
 	var start := Vector2i((KLMap.entrance("Rumah") / step).round())
 	var seen := {start: true}
 	var queue: Array[Vector2i] = [start]
@@ -113,17 +128,64 @@ func _test_map() -> void:
 		check(KLMap.nearest_location(at) == place, "%s dikenali di pintunya" % place)
 	for i in KLFarmSystem.PLOTS.size():
 		check(seen.has(Vector2i((KLMap.plot_center(i) / step).round())), "petak %d bisa dicapai" % i)
-	for node in KLMap.road_nodes():
-		check(not KLMap.next_nodes(node).is_empty(), "persimpangan %s tersambung" % node)
+	var graph := KLMap.graph()
+	var ids := graph.get_point_ids()
+	for id in ids:
+		if graph.get_id_path(ids[0], id).is_empty():
+			check(false, "jaringan jalan terputus di %s" % graph.get_point_position(id))
 	var solids := KLMap.solids()
+	var overlaps := 0
 	for i in solids.size():
 		for j in range(i + 1, solids.size()):
-			check(not solids[i].intersects(solids[j]), "bangunan %d & %d tidak bertumpuk" % [i, j])
+			if solids[i].at.distance_to(solids[j].at) > 40.0:
+				continue
+			for corner in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1), Vector2.ZERO]:
+				overlaps += int(KLMap.rect_distance(solids[j], KLMap.from_local(solids[i], solids[i].size * 0.49 * corner)) < -0.15)
+	check(overlaps == 0, "tidak ada bangunan bertumpuk (%d sudut)" % overlaps)
+	# Desa dan kota sungguhan: jalan berkelok, bangunan menghadap ke banyak arah.
+	var angles := {}
+	for lot in KLMap.lots():
+		angles[roundi(lot.yaw / 5.0)] = true
+		check(KLMap.road_distance(lot.at) > 0.0, "bangunan %s tidak di jalan" % lot.at)
+	check(angles.size() > 15, "tata letak tidak simetris (%d arah)" % angles.size())
+	check(KLMap.lots().any(func(l): return l.kind == "ruko") and KLMap.lots().any(func(l): return l.kind == "house" and not l.city), "ada desa dan kota")
 	var spots := 0
-	for x in range(-60, 60, 2):
-		for z in range(-19, 19, 2):
+	for x in range(-120, 20, 2):
+		for z in range(-70, 70, 2):
 			spots += int(KLMap.is_buildable(Vector2(x, z), 2.2))
-	check(spots > 25, "ada cukup lahan bangun (%d)" % spots)
+	check(spots > 60, "ada cukup lahan bangun (%d)" % spots)
+
+# Bangunan pemain dari peta lama pindah ke lahan kosong, tidak ada yang hilang atau bertumpuk.
+func _test_relocation() -> void:
+	var s := KLGameState.new()
+	s.world_flags["constructions"] = []
+	for i in 18:
+		s.world_flags["constructions"].append({"recipe": KLConstructionSystem.RECIPES.keys()[i % 6], "wx": 3.0 + i, "wz": 0.0})
+	var c := KLConstructionSystem.new()
+	c.setup(s)
+	check(c.built().size() == 18, "semua bangunan lama tetap ada")
+	for i in c.built().size():
+		var one: Dictionary = c.built()[i]
+		var at := Vector2(one.wx, one.wz)
+		check(KLMap.is_buildable(at, KLConstructionSystem.RECIPES[one.recipe].size), "bangunan lama %d di lahan kosong" % i)
+		for j in i:
+			check(at.distance_to(Vector2(c.built()[j].wx, c.built()[j].wz)) > 2.4, "bangunan lama %d & %d terpisah" % [i, j])
+	var before: String = str(c.built())
+	c.setup(s)
+	check(str(c.built()) == before, "pemindahan hanya sekali")
+	c.free()
+	s.free()
+
+# Semua pilihan penampilan bisa dibangun untuk kedua tubuh.
+func _test_characters() -> void:
+	for female in [false, true]:
+		for field in KLCharacter.LOOKS:
+			for i in KLCharacter.LOOKS[field].size():
+				var actor := KLCharacter.new()
+				root.add_child(actor)
+				actor.build_look({field: i}, female)
+				check(actor._skeleton.get_bone_count() == 21 and actor._skeleton.find_bone("head") >= 0, "penampilan %s %d" % [field, i])
+				actor.free()
 
 func _test_economy() -> void:
 	for item in KLItems.DATA:
@@ -406,12 +468,27 @@ func _test_game() -> void:
 		check(not message.begins_with("!"), message)
 		g.report(message)
 	var spot := Vector2.INF
-	for x in range(-60, 60):
-		for z in range(-19, 19):
+	for x in range(-120, 20, 2):
+		for z in range(-70, 70, 2):
 			if spot == Vector2.INF and KLMap.is_buildable(Vector2(x, z), 2.0):
 				spot = Vector2(x, z)
 	check(not g.construction.build("kandang", spot).begins_with("!"), "membangun kandang")
 	check(g.construction.build("kandang", spot).begins_with("!"), "tidak bisa menumpuk bangunan")
+	check(g.construction.build("pagar", KLMap.PARK.at).begins_with("!"), "tidak bisa membangun di alun-alun")
+	for id in KLGame.LEISURE:
+		var purse_before := s.cash
+		s.mood = 40
+		check(not g.leisure(id).begins_with("!") and s.mood > 40 and purse_before - s.cash == int(KLGame.LEISURE[id][2]), "hiburan %s" % id)
+	# Kamera orang ketiga: arah jalan mengikuti pandangan.
+	g.panel.close()
+	g._teleport("Alun-alun")
+	g.view.yaw = PI * 0.5
+	check(g.view.forward().is_equal_approx(Vector2(1, 0)), "arah pandang kamera")
+	var stand := g.player_pos
+	g.controls.move_vector = Vector2(0, 1)
+	await frames(20)
+	g.controls.release()
+	check(g.player_pos.x < stand.x - 0.4 and absf(g.player_pos.y - stand.y) < 1.0, "mundur menjauhi arah pandang (%s ke %s)" % [stand, g.player_pos])
 	check(g.livestock.capacity() == 12, "kandang menambah kapasitas")
 	g.life.advance(1440)
 	check(s.stat("customer") > 0, "warung melayani pelanggan")
@@ -582,11 +659,11 @@ func _test_game() -> void:
 	s.minute = 0
 
 	# Pemain tidak bisa menembus sungai atau bangunan.
-	var home := KLMap.to_world(KLMap.PLACES["Rumah"].at)
+	var home := KLMap.PLACES["Rumah"].at as Vector2
 	g.player_pos = KLMap.entrance("Rumah")
 	for i in 400:
-		g.player_pos = KLMap.slide(g.player_pos, Vector2(0, -0.08))
-	check(g.player_pos.y > home.y, "dinding rumah menahan pemain")
+		g.player_pos = KLMap.slide(g.player_pos, Vector2(0.08, 0))
+	check(g.player_pos.x < home.x, "dinding rumah menahan pemain")
 
 	# Pingsan, lalu simpan-keluar-lanjut.
 	g.business.toggle_open()

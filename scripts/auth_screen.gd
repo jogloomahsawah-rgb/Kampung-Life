@@ -48,14 +48,16 @@ func _build() -> void:
 	scroll.add_child(center)
 	var card := PanelContainer.new()
 	card.custom_minimum_size.x = 400
-	card.add_theme_stylebox_override("panel", KLUi.style(Color(KLUi.PAPER, 0.96), 24, 22))
+	card.add_theme_stylebox_override("panel", KLUi.edge(KLUi.GOLD, Color(KLUi.PAPER, 0.93), 20))
 	center.add_child(card)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 6)
 	card.add_child(box)
 	heading = _group(box)
-	_centered(heading, "Kampung Life", 46, Color("#b5472f"))
-	_centered(heading, "Bangun hidupmu, mulai dari desa.", 17, KLUi.MUTED)
+	var name := KLUi.heading("KAMPUNG LIFE", 40)
+	name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	heading.add_child(name)
+	_centered(heading, "Dari Desa Sukamaju ke Kota Sukaraja.", 17, KLUi.MUTED)
 
 	home_panel = _group(box)
 	if state.has_save():
@@ -117,8 +119,8 @@ func _group(parent: Control) -> VBoxContainer:
 	parent.add_child(v)
 	return v
 
-func _add(parent: Control, text: String, callback: Callable, fill := KLUi.GREEN) -> Button:
-	var b := KLUi.button(text, callback, fill, KLUi.PAPER if fill == KLUi.GREEN else KLUi.INK, Vector2(0, 54))
+func _add(parent: Control, text: String, callback: Callable, fill := KLUi.GOLD) -> Button:
+	var b := KLUi.button(text, callback, fill, KLUi.PAPER if fill == KLUi.GOLD else KLUi.INK, Vector2(0, 54))
 	b.add_theme_font_size_override("font_size", 20)
 	parent.add_child(b)
 	return b

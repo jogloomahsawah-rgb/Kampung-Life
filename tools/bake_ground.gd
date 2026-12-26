@@ -1,66 +1,82 @@
 extends SceneTree
 
-# Memanggang peta tanah dari KLMap. Jalankan ulang setiap kali tata letak desa berubah:
-#   godot --headless --path . --script res://tools/bake_ground.gd
-# Kanal = jarak bertanda (-2..2 m -> 0..1): R jalan tanah, G aspal, B air, A benda padat.
-const SIZE := Vector2i(1088, 384)
-const AREA := Vector2(136, 48)
+# Memanggang peta tanah dari KLMap. Jalankan ulang setiap kali tata letak berubah:
+#   for i in 0 1 2 3; do godot --headless -s res://tools/bake_ground.gd -- $i 4 & done; wait
+#   godot --headless -s res://tools/bake_ground.gd -- gabung 4
+# tanah_a: jarak bertanda (-3..3 m -> 0..1) R jalan tanah, G aspal, B air, A konblok.
+# tanah_b: R benda padat, G petak sawah, B lantai kota (beton), A sisa.
+const PER_METER := 4
 
 func _initialize() -> void:
-	var img := Image.create(SIZE.x, SIZE.y, false, Image.FORMAT_RGBA8)
-	var solids := KLMap.solids()
-	var pond := KLMap.to_world(KLMap.PLACES["Embung"].at)
-	solids = solids.filter(func(r): return not r.has_point(pond))
-	for i in KLFarmSystem.PLOTS.size():
-		solids.append(Rect2(KLMap.plot_center(i) - KLMap.PLOT_SIZE * 0.5, KLMap.PLOT_SIZE).grow(0.1))
-	var dirt: Array[Rect2] = []
-	var asphalt: Array[Rect2] = []
-	var z0 := KLMap.to_world(Vector2(0, -58)).y
-	var z1 := KLMap.to_world(Vector2(0, 47.5)).y
-	for x in KLMap.ROADS_X:
-		var half := KLMap.road_half(x)
-		(asphalt if x in KLMap.MAIN_ROADS_X else dirt).append(Rect2(KLMap.to_world(Vector2(x, 0)).x - half, z0, half * 2, z1 - z0))
-	for road in KLMap.ROADS_Z:
-		var a := KLMap.to_world(Vector2(road[1], road[0]))
-		var b := KLMap.to_world(Vector2(road[2], road[0]))
-		var half := 0.95 if road[3] else 0.65
-		(asphalt if road[3] else dirt).append(Rect2(a.x - 0.65, a.y - half, b.x - a.x + 1.3, half * 2))
-	# Jalan setapak dari pintu ke jalan terdekat di selatannya.
-	for place in KLMap.PLACES:
-		var at := KLMap.entrance(place)
-		var goal := KLMap.to_world(Vector2(0, -21 if at.y < 0 else 47.5)).y
-		dirt.append(Rect2(at.x - 0.5, at.y - 1.0, 1.0, goal - at.y + 1.0))
-	for y in SIZE.y:
-		for x in SIZE.x:
-			var p := (Vector2(x + 0.5, y + 0.5) / Vector2(SIZE) - Vector2(0.5, 0.5)) * AREA
-			var water := KLMap.river_distance(p) - KLMap.RIVER_HALF
-			var q := (p - pond) / Vector2(4.6, 2.9)
-			water = minf(water, (q.length() - 1.0) * 2.9)
-			var solid := _near(p, solids)
+	var args := OS.get_cmdline_user_args()
+	var size := Vector2i(KLMap.AREA) * PER_METER
+	var parts := int(args[1])
+	if args[0] == "gabung":
+		for name in ["a", "b"]:
+			var img := Image.create(size.x, size.y, false, Image.FORMAT_RGBA8)
+			for part in parts:
+				var piece := Image.load_from_file("user://tanah_%s%d.png" % [name, part])
+				piece.convert(Image.FORMAT_RGBA8)
+				img.blit_rect(piece, Rect2i(Vector2i.ZERO, piece.get_size()), Vector2i(0, size.y / parts * part))
+			img.save_png("res://assets/ground/tanah_%s.png" % name)
+		quit()
+		return
+	KLMap.prepare()
+	var trails := []
+	for data in KLMap.PLACES.values() + KLMap.HOMES + KLMap.lots():
+		if data.at.x < KLMap.CITY_X:
+			var door := KLMap.door(data) - KLMap.facing(data.yaw) * 1.4
+			trails.append([door, _nearest_road(door)])
+	var part := int(args[0])
+	var rows := size.y / parts
+	var a := Image.create(size.x, rows, false, Image.FORMAT_RGBA8)
+	var b := Image.create(size.x, rows, false, Image.FORMAT_RGBA8)
+	for y in rows:
+		for x in size.x:
+			var p := (Vector2(x, y + rows * part) + Vector2(0.5, 0.5)) / PER_METER - KLMap.AREA * 0.5
+			var dirt := KLMap.road_distance(p, false, "dirt")
+			for trail in trails:
+				if absf(p.x - trail[0].x) < 24.0 and absf(p.y - trail[0].y) < 24.0:
+					dirt = minf(dirt, p.distance_to(Geometry2D.get_closest_point_to_segment(p, trail[0], trail[1])) - 0.75)
+			dirt = minf(dirt, KLMap.rect_distance(KLMap.COURT, p))
+			var asphalt := KLMap.road_distance(p, false, "asphalt")
+			var paving := KLMap.road_distance(p, false, "paving")
+			if KLMap.river_distance(p) < KLMap.RIVER_HALF + 0.8:
+				dirt = 3.0 # jembatan digambar sendiri
+				asphalt = 3.0
+				paving = 3.0
+			var solid := KLMap.box_distance(p)
 			for tree in KLMap.trees():
-				solid = minf(solid, p.distance_to(tree) - 0.1)
-			img.set_pixel(x, y, Color(_pack(_near(p, dirt)), _pack(_near(p, asphalt)), _pack(water), _pack(solid)))
-	img.save_png("res://assets/ground/ground_map.png")
-	var noise := FastNoiseLite.new()
-	noise.frequency = 0.02
-	noise.fractal_octaves = 4
-	var broad := noise.get_seamless_image(256, 256)
-	noise.seed = 9
-	noise.frequency = 0.09
-	var fine := noise.get_seamless_image(256, 256)
-	var out := Image.create(256, 256, false, Image.FORMAT_RGB8)
-	for y in 256:
-		for x in 256:
-			out.set_pixel(x, y, Color(broad.get_pixel(x, y).r, fine.get_pixel(x, y).r, 0))
-	out.save_png("res://assets/ground/noise.png")
+				solid = minf(solid, p.distance_to(tree) - 0.15)
+			var paddy := 3.0
+			for field in KLMap.PADDIES:
+				paddy = minf(paddy, KLMap.rect_distance(field, p))
+			for i in KLFarmSystem.PLOTS.size():
+				paddy = minf(paddy, KLMap.rect_distance({"at": KLMap.plot_center(i), "yaw": 0.0, "size": KLMap.PLOT_SIZE}, p))
+			var park := KLMap.rect_distance(KLMap.PARK, p)
+			var town := maxf(KLMap.CITY_X + 1.5 - p.x, -park)
+			# Jalan setapak menyilang alun-alun.
+			var q := p - (KLMap.PARK.at as Vector2)
+			if park < 0.0:
+				paving = minf(paving, minf(minf(absf(q.x), absf(q.y)) - 1.6, absf(q.length() - 6.5) - 1.3))
+			var market := KLMap.rect_distance({"at": KLMap.PLACES["Pasar Desa"].at, "yaw": 0.0, "size": Vector2(21, 14)}, p)
+			paving = minf(paving, minf(market, KLMap.rect_distance({"at": KLMap.PLACES["Mal Sukaraja"].at, "yaw": 0.0, "size": Vector2(33, 20)}, p)))
+			a.set_pixel(x, y, Color(_pack(dirt), _pack(asphalt), _pack(KLMap.water_distance(p)), _pack(paving)))
+			b.set_pixel(x, y, Color(_pack(solid), _pack(paddy), _pack(town), 1.0))
+	a.save_png("user://tanah_a%d.png" % part)
+	b.save_png("user://tanah_b%d.png" % part)
 	quit()
 
 func _pack(d: float) -> float:
-	return clampf(d * 0.25 + 0.5, 0.0, 1.0)
+	return clampf(d / 6.0 + 0.5, 0.0, 1.0)
 
-func _near(p: Vector2, rects: Array[Rect2]) -> float:
-	var best := 9.0
-	for r in rects:
-		var d := (p - r.get_center()).abs() - r.size * 0.5
-		best = minf(best, Vector2(maxf(d.x, 0), maxf(d.y, 0)).length() + minf(maxf(d.x, d.y), 0.0))
+func _nearest_road(p: Vector2) -> Vector2:
+	var best := p
+	var distance := 22.0
+	for path in KLMap.paths():
+		for i in path.size() - 1:
+			var q := Geometry2D.get_closest_point_to_segment(p, path[i], path[i + 1])
+			if p.distance_to(q) < distance:
+				distance = p.distance_to(q)
+				best = q
 	return best

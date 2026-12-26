@@ -4,7 +4,7 @@ Acuan: `GAME_DESIGN_DOCUMENT.md`. "Ada" berarti berjalan dan lulus tes otomatis 
 
 | Bab | Ada | Belum |
 |---|---|---|
-| 3 Dunia | Desa, siang-malam, hujan, lalu lintas, 8 ruang dalam (rumah, warung sendiri, warung makan, balai desa, ekspedisi, penggilingan, masjid, sekolah) | Ruang dalam bengkel, pasar, kandang (masih terbuka); bentuk ruang rumah sama untuk semua tipe rumah |
+| 3 Dunia | Desa dan kota dengan jalan berkelok, kamera orang ketiga, siang-malam, hujan, lalu lintas, 8 ruang dalam (rumah, warung sendiri, warung makan, balai desa, ekspedisi, penggilingan, masjid, sekolah) | Ruang dalam bengkel, pasar, kandang (masih terbuka); bentuk ruang rumah sama untuk semua tipe rumah |
 | 4 Karakter | Kulit, wajah, rambut, baju, celana, aksesori; lari; pose duduk, tidur, bersimpuh, bekerja, membawa paket; 5 kebutuhan termasuk suasana hati | Animasi membuka pintu |
 | 5 Waktu | Jadwal warga, jam kerja, jam warung sendiri | Jam buka toko lain |
 | 6 Warga | 10 warga dengan rumah, pekerjaan, jadwal, rute jalan; hubungan 5 tingkat | Uang dan kebutuhan warga, saling mengobrol, keluarga, pernikahan |
@@ -18,11 +18,11 @@ Acuan: `GAME_DESIGN_DOCUMENT.md`. "Ada" berarti berjalan dan lulus tes otomatis 
 | 16 Multiplayer | - | Tahap lanjut, butuh server |
 | 17 Backend | Daftar, masuk, keluar, simpan cloud | `kampungLifeUsers`, papan peringkat (perlu server tepercaya), verifikasi email, uji ke Firebase asli |
 | 19 Audio | Langkah, pintu, kendaraan, burung, jangkrik, hujan, musik | Suara pasar dan warga |
-| 21 Android | Preset dan skrip APK, 3 tingkat grafis | Uji di HP sungguhan, LOD |
+| 21 Android | Preset dan skrip APK, 3 tingkat grafis | Uji di HP sungguhan (wajib: dunia baru lebih berat daripada versi 1.1), LOD |
 
 ## Keputusan
 - Setelah masuk rumah, tidur dan istirahat dilakukan di kasur, bukan lewat menu.
 - Pendapatan warung masuk kas usaha. Kulakan dan gaji dibayar dari kas dulu, kekurangannya dari dompet.
 - Saat pemain ada di warungnya, pelanggan dilayani yang terlihat saja, bukan ditambah hitungan per jam.
 - Akun dipakai bersama FTTR City, jadi game hanya menghapus save cloud Kampung Life.
-- Save lama tetap terbaca; data baru diisi nilai bawaan.
+- Save lama tetap terbaca; data baru diisi nilai bawaan. Bangunan pemain dari peta lama dipindah sekali ke lahan kosong terdekat.

@@ -4,8 +4,8 @@ class_name KLGame
 # Penghubung: gerak pemain, aksi di lokasi, dan alur antar sistem.
 signal exit_requested
 
-const WALK_SPEED := 4.6
-const RUN := 1.55
+const WALK_SPEED := 3.5
+const RUN := 1.8
 const AUTOSAVE := 30.0
 const SPAWN := "Rumah"
 
@@ -94,7 +94,7 @@ func _ready() -> void:
 	apply_settings()
 	_after_change()
 	if state.stat("shift") == 0 and state.day == 1:
-		hud.toast("Selamat datang di Sukamaju, %s! Ikuti panah kuning." % state.player_name)
+		hud.toast("Selamat datang di Sukamaju, %s! Ikuti berlian kuning." % state.player_name)
 
 func _system(node: Node) -> Node:
 	add_child(node)
@@ -108,6 +108,9 @@ func _build_ui() -> void:
 	_ui.add_child(controls)
 	hud = KLHudUI.new()
 	_ui.add_child(hud)
+	hud.map.game = self
+	controls.looked.connect(func(delta): view.orbit(delta))
+	controls.touched.connect(func(): hud.set_touch(true))
 	hud.open_page.connect(open_page)
 	hud.action_pressed.connect(interact)
 	panel = KLMenuPanel.new()
@@ -171,7 +174,8 @@ func _process(delta: float) -> void:
 	hud.set_action("" if busy() else _action_text())
 	_update_guide()
 	var tracker := _tracker()
-	hud.refresh(state, farm.is_raining(), tracker[0], tracker[1])
+	hud.refresh(state, farm.is_raining(), tracker[0], tracker[1], tracker[2])
+	hud.set_place(KLMap.district(player_pos), room.place if is_instance_valid(room) else KLMap.street(player_pos))
 
 # Turunkan grafis satu tingkat bila permainan tersendat beberapa detik berturut-turut.
 func _watch_speed(delta: float) -> void:
@@ -192,11 +196,11 @@ func _move(delta: float) -> void:
 			direction = Vector2(
 				int(Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT)) - int(Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT)),
 				int(Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN)) - int(Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP))).limit_length(1.0)
-	# Arah layar -> arah dunia; kamera melihat dari sudut 45 derajat.
+	# Arah layar -> arah dunia mengikuti arah pandang kamera.
 	var inside := is_instance_valid(room)
 	var on_foot := inside or transport.active().is_empty()
 	var running := on_foot and state.energy > 5 and (hud.run_button.button_pressed or Input.is_physical_key_pressed(KEY_SHIFT))
-	var motion := direction.rotated(-PI / 4.0) * WALK_SPEED * delta * (0.75 if inside else transport.speed_multiplier()) * (RUN if running else 1.0)
+	var motion := (view.forward() * -direction.y - view.forward().orthogonal() * direction.x) * WALK_SPEED * delta * (0.75 if inside else transport.speed_multiplier()) * (RUN if running else 1.0)
 	if state.energy <= 0:
 		motion *= 0.5
 	if running and direction != Vector2.ZERO:
@@ -246,11 +250,16 @@ func outdoor_target() -> Vector2:
 
 func _tracker() -> Array:
 	if not route.is_empty():
-		return ["📦 Antar paket %d/%d" % [route.done + 1, route.stops.size()], "Ke %s. Makin cepat makin besar upahnya!" % route.stops[route.done]]
+		return ["ANTAR PAKET %d/%d" % [route.done + 1, route.stops.size()], route.stops[route.done], "Makin cepat makin besar upahnya!" + _gap(KLMap.entrance(route.stops[route.done]))]
 	var quest := quests.current()
 	if quest.is_empty():
-		return ["", ""]
-	return ["⭐ " + quest.title, "%s (%s)" % [quest.text, panel._progress_text(quests.progress(quest), quest.target)] if int(quest.target) > 1 else quest.text]
+		return ["", "", ""]
+	var text: String = "%s (%s)" % [quest.text, panel._progress_text(quests.progress(quest), quest.target)] if int(quest.target) > 1 else quest.text
+	return ["MISI UTAMA", quest.title, text + _gap(outdoor_target())]
+
+func _gap(to: Vector2) -> String:
+	var far := to.distance_to(player_pos) if to.is_finite() else 0.0
+	return " • %d m" % roundi(far) if far > 3.0 else ""
 
 func _action_text() -> String:
 	if not route.is_empty():
@@ -406,6 +415,7 @@ func leave_room() -> void:
 	view.avatar.set_pose("")
 	view.avatar.ride(transport.active())
 	view.place_player(player_pos, Vector2.ZERO, true)
+	view.look_open()
 	_blink()
 
 # Titik interaksi: tempatkan karakter pada bendanya, mainkan pose, baru hasilnya keluar.
@@ -494,7 +504,7 @@ func logout() -> String:
 func set_waypoint(at: Vector2, label: String) -> String:
 	waypoint = at
 	panel.close()
-	return "Tujuan: %s. Ikuti panah." % label
+	return "Tujuan: %s. Ikuti berlian kuning." % label
 
 func _talk(villager: Dictionary) -> void:
 	if villager.is_empty():
@@ -521,7 +531,7 @@ func start_shift() -> String:
 	panel.close()
 	if job.kind == "route":
 		_start_route(func(score: float): report(career.finish_shift(score)))
-		return "Antar paket ke lokasi yang ditunjuk panah!"
+		return "Antar paket ke lokasi yang ditunjuk berlian kuning!"
 	_play_work(job.kind, job.task, career.raise_level(state.job_id), func(score: float):
 		life.advance(180)
 		report(career.finish_shift(score)))
@@ -535,7 +545,7 @@ func work_project(id: String) -> String:
 	panel.close()
 	if data.kind == "route":
 		_start_route(func(score: float): report(freelance.finish_session(id, score)))
-		return "%s. Ikuti panah!" % data.task
+		return "%s. Ikuti berlian kuning!" % data.task
 	_play_work(data.kind, data.task, int(data.level), func(score: float):
 		life.advance(KLFreelanceSystem.MINUTES)
 		report(freelance.finish_session(id, score)))
@@ -575,7 +585,10 @@ func _start_route(done: Callable) -> void:
 	var from := player_pos
 	for stop in stops:
 		var to := KLMap.entrance(stop)
-		distance += absf(to.x - from.x) + absf(to.y - from.y)
+		var last := from
+		for step in KLMap.walk(from, to):
+			distance += last.distance_to(step)
+			last = step
 		from = to
 	leave_room()
 	route = {"stops": stops, "done": 0, "finish": done, "elapsed": 0.0, "par": distance / WALK_SPEED * 1.25 + 8.0}
@@ -615,6 +628,22 @@ func start_fishing() -> String:
 		state.add_xp(8 * caught)
 		report("Dapat %d Ikan!" % caught))
 	return ""
+
+# Hiburan di mal dan alun-alun: bayar, habiskan waktu, suasana hati naik.
+const LEISURE := {
+	"stroll": ["🚶", "Jalan-jalan", 0, 30, 6, "Kaki pegal, hati senang."],
+	"arcade": ["🎮", "Main gim arkade", 20000, 45, 14, "Skormu masuk papan peringkat!"],
+	"cinema": ["🎬", "Nonton film", 40000, 120, 26, "Filmnya seru sampai akhir!"],
+	"bench": ["🌳", "Duduk di taman", 0, 20, 5, "Angin sore menyegarkan."],
+	"photo": ["📷", "Foto di tugu", 10000, 10, 6, "Fotonya bagus, langsung dikirim ke keluarga."]
+}
+
+func leisure(id: String) -> String:
+	var data: Array = LEISURE[id]
+	if state.cash < int(data[2]):
+		return "!Uang tidak cukup."
+	state.cash -= int(data[2])
+	return _rest(data[3], 0, data[4], data[5])
 
 func give_infaq() -> String:
 	if state.cash < 10000:
@@ -665,6 +694,7 @@ func _teleport(place: String) -> void:
 	leave_room()
 	player_pos = KLMap.entrance(place)
 	view.place_player(player_pos, Vector2.ZERO, true)
+	view.look_open()
 	_blink()
 
 func cycle_vehicle() -> String:
@@ -674,9 +704,9 @@ func cycle_vehicle() -> String:
 func build_here(id: String) -> String:
 	if is_instance_valid(room):
 		return "!Keluar dulu ke lahan terbuka."
-	# Di belakang pemain (menjauhi kamera) agar tidak menutupi pandangan.
+	# Di depan pemain, searah pandangan kamera.
 	var half: float = KLConstructionSystem.RECIPES[id].size
-	var result := construction.build(id, player_pos + Vector2(-1, -1).normalized() * (half + 0.9))
+	var result := construction.build(id, player_pos + view.forward() * (half + 0.9), rad_to_deg(view.yaw) + 180.0)
 	if not result.begins_with("!"):
 		panel.close()
 	return result

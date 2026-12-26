@@ -2,9 +2,9 @@ extends Node
 class_name KLTransportSystem
 
 const VEHICLES := {
-	"bicycle": {"name": "Sepeda", "icon": "🚲", "price": 350000, "speed": 1.45, "burn": 0.0, "wear": 0.006, "tank": 0, "service": 15000},
-	"motorcycle": {"name": "Motor Bekas", "icon": "🛵", "price": 4500000, "speed": 1.9, "burn": 0.03, "wear": 0.01, "tank": 40000, "service": 90000},
-	"car": {"name": "Mobil Keluarga", "icon": "🚗", "price": 35000000, "speed": 2.3, "burn": 0.045, "wear": 0.01, "tank": 220000, "service": 450000}
+	"bicycle": {"name": "Sepeda", "icon": "🚲", "price": 350000, "speed": 1.75, "burn": 0.0, "wear": 0.006, "tank": 0, "service": 15000},
+	"motorcycle": {"name": "Motor Bekas", "icon": "🛵", "price": 4500000, "speed": 2.7, "burn": 0.03, "wear": 0.01, "tank": 40000, "service": 90000},
+	"car": {"name": "Mobil Keluarga", "icon": "🚗", "price": 35000000, "speed": 3.2, "burn": 0.045, "wear": 0.01, "tank": 220000, "service": 450000}
 }
 const FARE := 5000
 

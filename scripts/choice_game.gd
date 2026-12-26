@@ -80,7 +80,7 @@ func start(title: String, new_rounds: Array) -> void:
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(center)
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", KLUi.style(KLUi.PAPER, 20, 20))
+	panel.add_theme_stylebox_override("panel", KLUi.edge(KLUi.GOLD, KLUi.PAPER, 18))
 	center.add_child(panel)
 	var box := VBoxContainer.new()
 	box.custom_minimum_size.x = 460
@@ -88,7 +88,7 @@ func start(title: String, new_rounds: Array) -> void:
 	panel.add_child(box)
 	_title = KLUi.label(title, 18, KLUi.MUTED)
 	box.add_child(_title)
-	_who = KLUi.label("", 20, KLUi.GREEN)
+	_who = KLUi.heading("", 21, KLUi.GOLD)
 	box.add_child(_who)
 	_text = KLUi.label("", 23, KLUi.INK, true)
 	_text.custom_minimum_size.y = 72

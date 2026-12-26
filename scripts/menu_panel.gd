@@ -16,6 +16,8 @@ const KEEPERS := {
 	"Masjid": ["Ustadz Hasan", "Assalamualaikum. Mari berbagi untuk warga."],
 	"Sekolah": ["Bu Guru Ani", "Belajar tidak kenal usia. Mau ikut kelas?"],
 	"Embung": ["", "Air tenang, ikan banyak. Siapkan umpan!"],
+	"Mal Sukaraja": ["Kak Vina", "Selamat datang di Mal Sukaraja! Lagi banyak diskon, lho."],
+	"Alun-alun": ["", "Jantung Kota Sukaraja. Duduk santai, jajan, dan lihat orang lewat."],
 	"Rumah": ["", "Rumah sendiri, tempat pulang paling nyaman."],
 	"Warungku": ["", "Usahamu sendiri di Desa Sukamaju."]
 }
@@ -42,7 +44,7 @@ func setup(main: Node) -> void:
 			close())
 	add_child(shade)
 	_sheet = PanelContainer.new()
-	_sheet.add_theme_stylebox_override("panel", KLUi.style(KLUi.PAPER, 20, 14))
+	_sheet.add_theme_stylebox_override("panel", KLUi.edge(KLUi.GOLD, Color(KLUi.PAPER, 0.97), 14))
 	add_child(_sheet)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 8)
@@ -50,13 +52,13 @@ func setup(main: Node) -> void:
 	var header := HBoxContainer.new()
 	header.add_theme_constant_override("separation", 10)
 	box.add_child(header)
-	_title = KLUi.label("", 25)
+	_title = KLUi.heading("", 24)
 	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_title.clip_text = true
 	header.add_child(_title)
-	_money = KLUi.label("", 18, Color("#8a6410"))
+	_money = KLUi.label("", 18, KLUi.GOLD)
 	header.add_child(_money)
-	var close_button := KLUi.button("Tutup", close, KLUi.RED, KLUi.PAPER, Vector2(84, 46))
+	var close_button := KLUi.button("Tutup", close, KLUi.PAPER_DARK, KLUi.INK, Vector2(84, 44))
 	close_button.name = "Close"
 	header.add_child(close_button)
 	_scroll = ScrollContainer.new()
@@ -113,6 +115,8 @@ func refresh() -> void:
 		"Masjid": _mosque()
 		"Sekolah": _school()
 		"Embung": _pond()
+		"Mal Sukaraja": _leisure(["stroll", "arcade", "cinema"], ["Roti", "Air Mineral", "Beras", "Sayur"])
+		"Alun-alun": _leisure(["bench", "photo"], KLShopSystem.WARUNG)
 		"Warungku": _warung()
 		"bag": _bag()
 		"quests": _quests()
@@ -135,18 +139,19 @@ func refresh() -> void:
 
 func _quote(who: String, text: String) -> void:
 	var card := PanelContainer.new()
-	card.add_theme_stylebox_override("panel", KLUi.style(Color("#e6efd2"), 12, 10))
+	card.add_theme_stylebox_override("panel", KLUi.style(Color("#1a2a2c"), 7, 11))
 	card.mouse_filter = Control.MOUSE_FILTER_PASS
-	card.add_child(KLUi.label(("%s: “%s”" % [who, text]) if not who.is_empty() else text, 17, Color("#3d5a31"), true))
+	card.add_child(KLUi.label(("%s: “%s”" % [who, text]) if not who.is_empty() else text, 17, Color("#bfe3cf"), true))
 	_list.add_child(card)
 
 func _section(text: String) -> void:
-	_list.add_child(KLUi.label(text, 17, KLUi.MUTED))
+	var l := KLUi.label(text, 15, KLUi.MUTED, true)
+	_list.add_child(l)
 
 # buttons: Array of [teks, callback, aktif]
 func _row(icon: String, title: String, detail: String, buttons: Array = [], progress := -1.0) -> void:
 	var card := PanelContainer.new()
-	card.add_theme_stylebox_override("panel", KLUi.style(KLUi.PAPER_DARK, 12, 8))
+	card.add_theme_stylebox_override("panel", KLUi.style(Color("#1b222d"), 7, 9))
 	card.mouse_filter = Control.MOUSE_FILTER_PASS
 	_list.add_child(card)
 	var row := HBoxContainer.new()
@@ -169,12 +174,12 @@ func _row(icon: String, title: String, detail: String, buttons: Array = [], prog
 		texts.add_child(KLUi.label(detail, 14, KLUi.MUTED, true))
 	if progress >= 0.0:
 		var bar := KLUi.bar(KLUi.GREEN, Vector2(60, 8))
-		bar.add_theme_stylebox_override("background", KLUi.style(Color("#d5c49a"), 5, 0))
+		bar.add_theme_stylebox_override("background", KLUi.style(Color("#323d4b"), 3, 0))
 		bar.value = progress * 100.0
 		texts.add_child(bar)
 	for entry in buttons:
 		var callback: Callable = entry[1]
-		var b := KLUi.button(entry[0], func(): _run(callback), KLUi.GREEN, KLUi.PAPER, Vector2(76, 48))
+		var b := KLUi.button(entry[0], func(): _run(callback), KLUi.GOLD, KLUi.PAPER, Vector2(76, 48))
 		b.add_theme_font_size_override("font_size", 16)
 		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		b.disabled = entry.size() > 2 and not entry[2]
@@ -494,6 +499,15 @@ func _pond() -> void:
 		[["Pancing", game.start_fishing, game.state.item_count("Umpan") > 0 and game.state.energy >= 6]])
 	_goods(["Umpan"])
 
+func _leisure(activities: Array, goods: Array) -> void:
+	_section("Hiburan")
+	for id in activities:
+		var data: Array = KLGame.LEISURE[id]
+		_row(data[0], data[1], "%s • %d menit • suasana hati +%d" % ["Gratis" if data[2] == 0 else _rp(data[2]), data[3], data[4]],
+			[["Mulai", func(): return game.leisure(id), game.state.cash >= int(data[2])]])
+	_section("Jajan")
+	_goods(goods)
+
 func _home() -> void:
 	var housing: KLHousingSystem = game.housing
 	_section("Tidur di kasur, masak di kompor, simpan barang di lemari.")
@@ -611,7 +625,7 @@ func _travel() -> void:
 	var map := KLMiniMap.new()
 	map.game = game
 	_list.add_child(map)
-	_section("Ketuk peta atau tekan Tuju untuk dipandu panah.")
+	_section("Ketuk peta atau tekan Tuju untuk dipandu berlian kuning.")
 	if game.waypoint.is_finite():
 		_row("📍", "Tujuan aktif", "", [["Hapus", func(): game.waypoint = Vector2.INF]])
 	if not game.route.is_empty():
@@ -648,7 +662,7 @@ func _phone() -> void:
 func _build() -> void:
 	_title.text = "🔨 Bangun"
 	var c: KLConstructionSystem = game.construction
-	_quote("", "Berdirilah di rumput kosong, bangunan muncul di belakangmu. Terpakai %d/%d. Bahan ada di Pasar Desa." % [c.built().size(), c.limit()])
+	_quote("", "Berdirilah di rumput kosong wilayah desa, bangunan muncul di depanmu. Terpakai %d/%d. Bahan ada di Pasar Desa." % [c.built().size(), c.limit()])
 	for id in KLConstructionSystem.RECIPES:
 		var recipe: Dictionary = KLConstructionSystem.RECIPES[id]
 		var parts: Array[String] = []
@@ -684,7 +698,7 @@ func _settings() -> void:
 	if not game.state.uid.is_empty():
 		_row("☁", "Hapus data cloud", "Hanya save Kampung Life. Akun login dan save di perangkat tetap ada." if not _confirm_delete else "Yakin? Save di cloud tidak bisa dikembalikan.",
 			[["Hapus" if not _confirm_delete else "Ya, hapus", _delete_cloud]])
-	_row("🏠", "Kampung Life %s" % ProjectSettings.get_setting("application/config/version"), "Dibuat dengan Godot Engine. Huruf: Baloo 2 dan Noto Color Emoji (SIL OFL).")
+	_row("🏠", "Kampung Life %s" % ProjectSettings.get_setting("application/config/version"), "Dibuat dengan Godot Engine. Huruf: Plus Jakarta Sans dan Noto Color Emoji (SIL OFL). Tubuh karakter: MakeHuman (CC0).")
 
 func _delete_cloud() -> void:
 	_confirm_delete = not _confirm_delete

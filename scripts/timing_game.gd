@@ -31,12 +31,12 @@ func start(title: String, total_rounds: int) -> void:
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(center)
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", KLUi.style(KLUi.PAPER, 20, 22))
+	panel.add_theme_stylebox_override("panel", KLUi.edge(KLUi.GOLD, KLUi.PAPER, 20))
 	center.add_child(panel)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 12)
 	panel.add_child(box)
-	_title = KLUi.label(title, 24)
+	_title = KLUi.heading(title, 24)
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(_title)
 	_feedback = KLUi.label("Tekan saat penanda di zona hijau", 17, KLUi.MUTED)
@@ -46,7 +46,7 @@ func start(title: String, total_rounds: int) -> void:
 	_bar.custom_minimum_size = BAR
 	_bar.draw.connect(_draw_bar)
 	box.add_child(_bar)
-	_button = KLUi.button("SEKARANG!", hit, KLUi.GOLD, KLUi.INK, Vector2(0, 68))
+	_button = KLUi.button("SEKARANG!", hit, KLUi.GOLD, KLUi.PAPER, Vector2(0, 68))
 	# Reaksi saat ditekan, bukan saat dilepas.
 	_button.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
 	_button.add_theme_font_size_override("font_size", 24)
@@ -102,7 +102,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 func _draw_bar() -> void:
 	var w := _bar.size.x
-	_bar.draw_style_box(KLUi.style(Color("#d9c79c"), 12, 0), Rect2(Vector2.ZERO, _bar.size))
-	_bar.draw_rect(Rect2((_zone - _zone_half) * w, 5, _zone_half * 2 * w, BAR.y - 10), Color("#7fc06a"))
+	_bar.draw_style_box(KLUi.style(Color("#2a3340"), 6, 0), Rect2(Vector2.ZERO, _bar.size))
+	_bar.draw_rect(Rect2((_zone - _zone_half) * w, 5, _zone_half * 2 * w, BAR.y - 10), Color("#2f7d50"))
 	_bar.draw_rect(Rect2((_zone - _zone_half * 0.4) * w, 5, _zone_half * 0.8 * w, BAR.y - 10), KLUi.GREEN)
 	_bar.draw_rect(Rect2(marker() * (w - 10), -5, 10, BAR.y + 10), KLUi.INK)
