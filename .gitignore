@@ -1,1 +1,4 @@
- .godot/\n.export/\n*.tmp\n
+.godot/
+.export/
+build/
+*.tmp

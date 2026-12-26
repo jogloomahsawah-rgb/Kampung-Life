@@ -15,7 +15,9 @@ match /kampungLifeUsers/{uid} {
 }
 
 match /kampungLifeSaves/{uid} {
-  allow read, create, update: if isKampungLifeUser(uid)
+  // read dipisah: request.resource tidak ada saat membaca, jadi aturan gabungan selalu menolak.
+  allow read: if isKampungLifeUser(uid);
+  allow create, update: if isKampungLifeUser(uid)
     && request.resource.data.uid == uid
     && request.resource.data.keys().hasOnly(['uid','updatedAt','saveData']);
   allow delete: if false;

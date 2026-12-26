@@ -1,268 +1,169 @@
 extends Control
 class_name KLHudUI
 
-# HUD ringan bergaya realistis: hanya StyleBoxFlat + Label (tanpa tekstur).
-const C_PANEL := Color(0.10, 0.08, 0.06, 0.80)
-const C_BORDER := Color(0.96, 0.79, 0.27, 1.0)
-const C_YELLOW := Color("#F6C945")
-const C_TEXT := Color("#FFF4DC")
-const C_SUB := Color("#5FB8E8")
-const C_DARK := Color("#1E1A16")
+signal open_page(page: String)
+signal action_pressed
 
-var clock_label: Label
-var date_label: Label
-var place_label: Label
-var stars_label: Label
-var energy_label: Label
-var energy_bar: ProgressBar
-var rank_label: Label
-var mission_count: Label
-var mission_title_label: Label
-var mission_desc_label: Label
-var mission_due_label: Label
-var mission_body: VBoxContainer
-var place_pill: PanelContainer
-var place_pill_label: Label
+const NEEDS := [["⚡", "energy", "#f4c542"], ["🍚", "hunger", "#e98b3f"], ["💧", "thirst", "#4aa8dc"], ["❤", "health", "#e2574c"]]
+
 var action_button: Button
-var phone_badge: Label
-
-var on_menu: Callable
-var on_phone: Callable
-var on_action: Callable
+var toast_box: VBoxContainer
+var _clock: Label
+var _date: Label
+var _cash: Label
+var _level: Label
+var _bars := {}
+var _quest_title: Label
+var _quest_text: Label
+var _quest_card: PanelContainer
+var _card: PanelContainer
+var _left: VBoxContainer
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_build_top_left()
-	_build_top_right()
-	_build_mission()
-	_build_phone()
-	_build_place_pill()
+	theme = KLUi.theme()
+	_build_status()
+	_build_buttons()
 	_build_action()
+	toast_box = VBoxContainer.new()
+	toast_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	toast_box.alignment = BoxContainer.ALIGNMENT_BEGIN
+	add_child(toast_box)
+	resized.connect(layout)
+	layout()
 
-func _style(fill: Color, border: Color, bw: int, radius: int, margin: int = 10) -> StyleBoxFlat:
-	var s := StyleBoxFlat.new()
-	s.bg_color = fill
-	s.border_color = border
-	s.set_border_width_all(bw)
-	s.set_corner_radius_all(radius)
-	s.content_margin_left = margin + 2
-	s.content_margin_right = margin + 2
-	s.content_margin_top = margin - 2
-	s.content_margin_bottom = margin - 2
-	s.shadow_color = Color(0, 0, 0, 0.35)
-	s.shadow_size = 4
-	s.shadow_offset = Vector2(0, 2)
-	return s
-
-func _label(text: String, size: int, color: Color, parent: Node) -> Label:
-	var l := Label.new()
-	l.text = text
-	l.add_theme_font_size_override("font_size", size)
-	l.add_theme_color_override("font_color", color)
-	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.55))
-	l.add_theme_constant_override("outline_size", 3)
-	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	parent.add_child(l)
-	return l
-
-func _build_top_left() -> void:
-	var card := PanelContainer.new()
-	card.position = Vector2(14, 12)
-	card.add_theme_stylebox_override("panel", _style(C_PANEL, Color(1, 1, 1, 0.06), 1, 16, 12))
-	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(card)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 20)
-	card.add_child(row)
-
-	var left := VBoxContainer.new()
-	left.add_theme_constant_override("separation", -2)
-	row.add_child(left)
-	clock_label = _label("07.00", 34, Color.WHITE, left)
-	date_label = _label("SENIN, HARI 1", 15, C_TEXT, left)
-	place_label = _label("DESA SUKAMAJU", 13, C_SUB, left)
-
-	var mid := VBoxContainer.new()
-	mid.add_theme_constant_override("separation", 4)
-	row.add_child(mid)
-	_label("REPUTASI WARUNG", 12, C_YELLOW, mid)
-	stars_label = _label("★★★★★", 22, Color("#8A7A4A"), mid)
-
-	var right := VBoxContainer.new()
-	right.add_theme_constant_override("separation", 6)
-	row.add_child(right)
-	energy_label = _label("ENERGI 100%", 12, C_TEXT, right)
-	energy_bar = ProgressBar.new()
-	energy_bar.custom_minimum_size = Vector2(150, 12)
-	energy_bar.max_value = 100
-	energy_bar.show_percentage = false
-	var bg := StyleBoxFlat.new()
-	bg.bg_color = Color(1, 1, 1, 0.14)
-	bg.set_corner_radius_all(6)
-	var fill := StyleBoxFlat.new()
-	fill.bg_color = Color("#5ED06F")
-	fill.set_corner_radius_all(6)
-	energy_bar.add_theme_stylebox_override("background", bg)
-	energy_bar.add_theme_stylebox_override("fill", fill)
-	right.add_child(energy_bar)
-
-func _build_top_right() -> void:
-	var box := HBoxContainer.new()
-	box.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	box.offset_left = -330
-	box.offset_right = -14
-	box.offset_top = 12
-	box.add_theme_constant_override("separation", 10)
-	add_child(box)
-
-	var rank_card := PanelContainer.new()
-	rank_card.add_theme_stylebox_override("panel", _style(C_PANEL, Color(1, 1, 1, 0.06), 1, 14, 8))
-	rank_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	box.add_child(rank_card)
-	var rv := VBoxContainer.new()
-	rv.add_theme_constant_override("separation", -2)
-	rank_card.add_child(rv)
-	_label("PERINGKAT", 11, C_YELLOW, rv)
-	rank_label = _label("🏆 #1", 20, C_TEXT, rv)
-
-	var menu := Button.new()
-	menu.text = "☰"
-	menu.custom_minimum_size = Vector2(56, 52)
-	menu.add_theme_font_size_override("font_size", 26)
-	menu.add_theme_color_override("font_color", C_DARK)
-	var ms := _style(C_YELLOW, Color("#B8901C"), 2, 14, 6)
-	menu.add_theme_stylebox_override("normal", ms)
-	menu.add_theme_stylebox_override("hover", ms)
-	menu.add_theme_stylebox_override("pressed", _style(Color("#D9AE2E"), Color("#B8901C"), 2, 14, 6))
-	menu.pressed.connect(func(): if on_menu.is_valid(): on_menu.call())
-	box.add_child(menu)
-
-func _build_mission() -> void:
-	var card := PanelContainer.new()
-	card.position = Vector2(14, 118)
-	card.custom_minimum_size = Vector2(330, 0)
-	card.add_theme_stylebox_override("panel", _style(C_PANEL, Color(1, 1, 1, 0.06), 1, 14, 12))
-	add_child(card)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 6)
-	card.add_child(v)
-
-	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 10)
-	v.add_child(head)
-	var title := _label("◆ MISI", 17, C_YELLOW, head)
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	mission_count = _label("0/31", 13, C_TEXT, head)
-	var toggle := Button.new()
-	toggle.text = "▾"
-	toggle.flat = true
-	toggle.add_theme_color_override("font_color", C_TEXT)
-	toggle.pressed.connect(func(): mission_body.visible = not mission_body.visible)
-	head.add_child(toggle)
-
-	mission_body = VBoxContainer.new()
-	mission_body.add_theme_constant_override("separation", 4)
-	v.add_child(mission_body)
-	var badge := PanelContainer.new()
-	badge.add_theme_stylebox_override("panel", _style(C_YELLOW, C_YELLOW, 0, 10, 4))
-	badge.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	mission_body.add_child(badge)
-	_label("MISI UTAMA", 11, C_DARK, badge).add_theme_constant_override("outline_size", 0)
-	mission_title_label = _label("Mulai Bekerja", 16, C_YELLOW, mission_body)
-	mission_desc_label = _label("", 14, C_TEXT, mission_body)
-	mission_desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	mission_desc_label.custom_minimum_size.x = 290
-	mission_due_label = _label("", 12, C_SUB, mission_body)
-
-func _build_phone() -> void:
-	var phone := PanelContainer.new()
-	phone.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
-	phone.offset_left = -78
-	phone.offset_right = -16
-	phone.offset_top = -40
-	phone.offset_bottom = 70
-	phone.add_theme_stylebox_override("panel", _style(Color("#1B1B1F"), Color("#55555F"), 2, 12, 6))
-	add_child(phone)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 3)
-	phone.add_child(v)
+func _build_status() -> void:
+	_left = VBoxContainer.new()
+	_left.position = Vector2(12, 10)
+	_left.add_theme_constant_override("separation", 6)
+	_left.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_left)
+	_card = PanelContainer.new()
+	_card.add_theme_stylebox_override("panel", KLUi.style(KLUi.SHADE, 16, 10))
+	_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_left.add_child(_card)
+	var rows := VBoxContainer.new()
+	rows.add_theme_constant_override("separation", 2)
+	_card.add_child(rows)
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 10)
+	rows.add_child(top)
+	_clock = KLUi.label("07.00", 26, Color.WHITE)
+	top.add_child(_clock)
+	_date = KLUi.label("", 14, Color("#e8d8b4"))
+	_date.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(_date)
+	_level = KLUi.label("", 14, KLUi.GOLD)
+	top.add_child(_level)
+	_cash = KLUi.label("", 22, Color("#ffe08a"))
+	rows.add_child(_cash)
 	var grid := GridContainer.new()
-	grid.columns = 3
-	grid.add_theme_constant_override("h_separation", 3)
-	grid.add_theme_constant_override("v_separation", 3)
-	v.add_child(grid)
-	var cols := [Color("#4CC764"), Color("#4CA7F0"), Color("#F5A53D"), Color("#9B6DF0"), Color("#EE5C5C"), Color("#46C6C2"), Color("#F0D24C"), Color("#8E8E99"), Color("#E872B4")]
-	for c in cols:
-		var dot := Panel.new()
-		dot.custom_minimum_size = Vector2(12, 12)
-		var s := StyleBoxFlat.new()
-		s.bg_color = c
-		s.set_corner_radius_all(3)
-		dot.add_theme_stylebox_override("panel", s)
-		dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		grid.add_child(dot)
-	var hp := _label("HP", 14, C_TEXT, v)
-	hp.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	phone_badge = _label("2", 11, Color.WHITE, phone)
-	phone_badge.position = Vector2(44, -6)
-	var tap := Button.new()
-	tap.flat = true
-	tap.set_anchors_preset(Control.PRESET_FULL_RECT)
-	tap.pressed.connect(func(): if on_phone.is_valid(): on_phone.call())
-	phone.add_child(tap)
+	grid.columns = 4
+	grid.add_theme_constant_override("h_separation", 7)
+	grid.add_theme_constant_override("v_separation", 0)
+	rows.add_child(grid)
+	for need in NEEDS:
+		grid.add_child(KLUi.label(need[0], 15, Color.WHITE))
+		var bar := KLUi.bar(Color(need[2]))
+		_bars[need[1]] = bar
+		grid.add_child(bar)
 
-func _build_place_pill() -> void:
-	place_pill = PanelContainer.new()
-	place_pill.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	place_pill.offset_left = -80
-	place_pill.offset_right = 80
-	place_pill.offset_top = 80
-	place_pill.add_theme_stylebox_override("panel", _style(C_DARK, C_BORDER, 3, 22, 8))
-	place_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(place_pill)
-	place_pill_label = _label("", 20, C_TEXT, place_pill)
-	place_pill_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	place_pill.visible = false
+	_quest_card = PanelContainer.new()
+	_quest_card.add_theme_stylebox_override("panel", KLUi.style(KLUi.SHADE, 14, 9))
+	_quest_card.gui_input.connect(func(event):
+		if event is InputEventMouseButton and event.pressed:
+			open_page.emit("quests"))
+	_left.add_child(_quest_card)
+	var quest := VBoxContainer.new()
+	quest.add_theme_constant_override("separation", -2)
+	_quest_card.add_child(quest)
+	_quest_title = KLUi.label("", 16, KLUi.GOLD)
+	quest.add_child(_quest_title)
+	_quest_text = KLUi.label("", 14, Color("#fff4dc"), true)
+	quest.add_child(_quest_text)
+
+func _build_buttons() -> void:
+	var row := HBoxContainer.new()
+	row.name = "Buttons"
+	row.add_theme_constant_override("separation", 8)
+	row.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	row.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	row.offset_right = -12
+	row.offset_left = -12
+	row.offset_top = 10
+	add_child(row)
+	for entry in [["🎒", "bag"], ["🗺", "travel"], ["📱", "phone"]]:
+		var b := KLUi.button(entry[0], func(): open_page.emit(entry[1]), KLUi.PAPER, KLUi.INK, Vector2(56, 54))
+		b.add_theme_font_size_override("font_size", 25)
+		b.name = entry[1]
+		row.add_child(b)
 
 func _build_action() -> void:
-	action_button = Button.new()
+	action_button = KLUi.button("", func(): action_pressed.emit(), KLUi.GOLD, KLUi.INK, Vector2(170, 66))
+	action_button.add_theme_font_size_override("font_size", 21)
 	action_button.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	action_button.offset_left = -260
+	action_button.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	action_button.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	action_button.offset_left = -18
 	action_button.offset_right = -18
-	action_button.offset_top = -84
-	action_button.offset_bottom = -20
-	action_button.text = "Interaksi"
-	action_button.add_theme_font_size_override("font_size", 22)
-	action_button.add_theme_color_override("font_color", C_DARK)
-	action_button.add_theme_color_override("font_hover_color", C_DARK)
-	action_button.add_theme_color_override("font_pressed_color", C_DARK)
-	action_button.add_theme_stylebox_override("normal", _style(Color("#F8D56B"), Color("#FFF1BF"), 3, 22, 8))
-	action_button.add_theme_stylebox_override("hover", _style(Color("#F8D56B"), Color("#FFF1BF"), 3, 22, 8))
-	action_button.add_theme_stylebox_override("pressed", _style(Color("#E0B93F"), Color("#FFF1BF"), 3, 22, 8))
-	action_button.pressed.connect(func(): if on_action.is_valid(): on_action.call())
+	action_button.offset_top = -22
+	action_button.offset_bottom = -22
+	action_button.visible = false
 	add_child(action_button)
 
-# Dipanggil dari main.gd setiap refresh (murah: hanya set teks/nilai).
-func refresh(d: Dictionary) -> void:
-	clock_label.text = "%02d.%02d" % [int(d.get("hour", 0)), int(d.get("minute", 0))]
-	date_label.text = "SENIN, HARI %d" % int(d.get("day", 1))
-	place_label.text = "DESA SUKAMAJU"
-	var energy := int(d.get("energy", 100))
-	energy_label.text = "ENERGI %d%%" % energy
-	energy_bar.value = energy
-	var rep := int(d.get("reputation", 0))
-	var lit := clampi(1 + rep / 20, 0, 5)
-	stars_label.text = "★".repeat(lit) + "☆".repeat(5 - lit)
-	stars_label.add_theme_color_override("font_color", C_YELLOW if lit > 0 else Color("#8A7A4A"))
-	rank_label.text = "🏆 #%d" % int(d.get("rank", 1))
-	mission_count.text = str(d.get("mission_count", "0/0"))
-	mission_title_label.text = str(d.get("mission_title", ""))
-	mission_desc_label.text = str(d.get("mission_desc", ""))
-	mission_due_label.text = str(d.get("mission_due", ""))
-	var nearby := str(d.get("nearby", "Jalan Desa"))
-	var on_street := nearby == "Jalan Desa"
-	place_pill.visible = not on_street
-	place_pill_label.text = nearby.to_upper()
-	action_button.text = "Interaksi" if on_street else "Masuk " + nearby.to_lower()
+func layout(panel_open := false) -> void:
+	var portrait := size.x < size.y
+	_left.custom_minimum_size.x = 286
+	var width := minf(420, size.x - 24)
+	toast_box.size = Vector2(width, 0)
+	toast_box.alignment = BoxContainer.ALIGNMENT_BEGIN
+	if panel_open:
+		# Panel terbuka: pesan pindah ke bawah supaya judul & tombol tidak tertutup.
+		toast_box.position = Vector2((size.x - width) * 0.5, size.y - 150)
+		toast_box.size.y = 140
+		toast_box.alignment = BoxContainer.ALIGNMENT_END
+	elif portrait:
+		toast_box.position = Vector2((size.x - width) * 0.5, 262)
+	else:
+		# Di antara kartu status kiri dan tombol kanan.
+		toast_box.position = Vector2(clampf((size.x - width) * 0.5, 306, maxf(306, size.x - width - 200)), 12)
+
+func set_action(text: String) -> void:
+	action_button.visible = not text.is_empty()
+	if action_button.text != text:
+		action_button.text = text
+		action_button.reset_size()
+
+func refresh(state: KLGameState, raining: bool, quest_title: String, quest_text: String) -> void:
+	_clock.text = "%02d.%02d" % [state.hour, state.minute]
+	var weather := "🌧" if raining else ("🌙" if state.hour >= 18 or state.hour < 5 else "☀")
+	_date.text = "%s %s\nHari ke-%d" % [weather, state.day_name(), state.day]
+	_level.text = "⭐ Lv %d\n👍 %d" % [state.level, state.reputation]
+	_cash.text = KLGameState.money(state.cash)
+	for key in _bars:
+		var value: int = state.get(key)
+		_bars[key].value = value
+		# Kedip merah saat kebutuhan kritis.
+		_bars[key].modulate = Color(1, 0.35, 0.3) if value <= 20 and Time.get_ticks_msec() % 800 < 400 else Color.WHITE
+	_quest_card.visible = not quest_title.is_empty()
+	_quest_title.text = quest_title
+	_quest_text.text = quest_text
+
+func toast(message: String) -> void:
+	var failed := message.begins_with("!")
+	var card := PanelContainer.new()
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_theme_stylebox_override("panel", KLUi.style(Color("#8f3528") if failed else Color("#2f6b45"), 12, 9, Color(1, 1, 1, 0.35)))
+	var text := KLUi.label(message.trim_prefix("!"), 16, Color.WHITE, true)
+	text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	card.add_child(text)
+	toast_box.add_child(card)
+	while toast_box.get_child_count() > 3:
+		var oldest := toast_box.get_child(0)
+		toast_box.remove_child(oldest)
+		oldest.queue_free()
+	var tween := card.create_tween()
+	tween.tween_interval(2.2 + message.length() * 0.03)
+	tween.tween_property(card, "modulate:a", 0.0, 0.4)
+	tween.tween_callback(card.queue_free)

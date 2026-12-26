@@ -1,63 +1,60 @@
-extends CanvasLayer
+extends Control
 class_name KLMobileControls
 
+# Joystick mengambang: muncul di titik jari menyentuh separuh kiri layar.
+const RADIUS := 62.0
+const KNOB := 27.0
+
 var move_vector := Vector2.ZERO
-var touch_id := -1
-var origin := Vector2.ZERO
-var stick_base: Panel
-var stick_knob: Panel
-var interact_callback: Callable
-var work_callback: Callable
-var rest_callback: Callable
+var _touch := -1
+var _center := Vector2.ZERO
+var _used_touch := false
 
 func _ready() -> void:
-	layer = 10
-	_build_controls()
-	get_viewport().size_changed.connect(_layout)
-	_layout()
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_used_touch = DisplayServer.is_touchscreen_available()
+	resized.connect(queue_redraw)
 
-func _round_panel(parent: Control, size: Vector2, fill: Color, border: Color, border_width: int) -> Panel:
-	var panel := Panel.new()
-	panel.custom_minimum_size = size
-	panel.size = size
-	var style := StyleBoxFlat.new()
-	style.bg_color = fill
-	style.border_color = border
-	style.set_border_width_all(border_width)
-	style.set_corner_radius_all(100)
-	panel.add_theme_stylebox_override("panel",style)
-	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	parent.add_child(panel)
-	return panel
+func _home() -> Vector2:
+	return Vector2(98, size.y - 98)
 
-func _build_controls() -> void:
-	var root := Control.new()
-	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(root)
-	stick_base = _round_panel(root,Vector2(142,142),Color(0.07,0.10,0.09,0.42),Color(0.88,0.78,0.48,0.65),2)
-	stick_knob = _round_panel(root,Vector2(58,58),Color(0.90,0.78,0.51,0.72),Color(1.0,0.91,0.68,0.85),1)
+func _draw() -> void:
+	if not _used_touch:
+		return
+	var center := _center if _touch != -1 else _home()
+	var alpha := 0.55 if _touch != -1 else 0.35
+	draw_circle(center, RADIUS, Color(0.1, 0.08, 0.05, alpha * 0.7))
+	draw_arc(center, RADIUS, 0, TAU, 40, Color(1, 0.95, 0.8, alpha), 3.0, true)
+	draw_circle(center + move_vector * (RADIUS - 12), KNOB, Color(1, 0.93, 0.76, alpha + 0.3))
 
-func _layout() -> void:
-	var viewport := get_viewport().get_visible_rect().size
-	stick_base.position = Vector2(30,viewport.y-174)
-	origin = stick_base.position + Vector2(71,71)
-	stick_knob.position = origin - Vector2(29,29)
-
-func _input(event: InputEvent) -> void:
-	var viewport := get_viewport().get_visible_rect().size
+# _unhandled_input: tombol UI selalu didahulukan daripada joystick.
+func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
-		if event.pressed and event.position.x < viewport.x*0.40 and event.position.y > viewport.y*0.48:
-			touch_id = event.index
-			_update_stick(event.position)
-		elif not event.pressed and event.index == touch_id:
-			touch_id = -1
-			move_vector = Vector2.ZERO
-			stick_knob.position = origin-Vector2(29,29)
-	elif event is InputEventScreenDrag and event.index == touch_id:
-		_update_stick(event.position)
+		_used_touch = true
+		if event.pressed and _touch == -1 and event.position.x < size.x * 0.6:
+			_touch = event.index
+			_center = event.position
+			_center.x = maxf(_center.x, RADIUS + 8)
+			_center.y = minf(_center.y, size.y - RADIUS - 8)
+			_update(event.position)
+	elif event is InputEventScreenDrag and event.index == _touch:
+		_update(event.position)
 
-func _update_stick(position: Vector2) -> void:
-	var delta := position-origin
-	move_vector = delta.limit_length(55.0)/55.0
-	stick_knob.position = origin+move_vector*55.0-Vector2(29,29)
+# Pelepasan jari ditangkap di _input supaya joystick tak pernah "nyangkut".
+func _input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch and not event.pressed and event.index == _touch:
+		release()
+
+func release() -> void:
+	_touch = -1
+	move_vector = Vector2.ZERO
+	queue_redraw()
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		release()
+
+func _update(at: Vector2) -> void:
+	move_vector = ((at - _center) / (RADIUS - 12)).limit_length(1.0)
+	queue_redraw()

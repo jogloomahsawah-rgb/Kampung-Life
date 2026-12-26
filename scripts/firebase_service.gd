@@ -7,117 +7,122 @@ signal cloud_success(message: String)
 signal cloud_error(message: String)
 signal cloud_loaded(data: Dictionary)
 
+const AUTH_MESSAGES := {
+	"EMAIL_EXISTS": "Email sudah terdaftar. Tekan Masuk.",
+	"EMAIL_NOT_FOUND": "Email atau password salah.",
+	"INVALID_PASSWORD": "Email atau password salah.",
+	"INVALID_LOGIN_CREDENTIALS": "Email atau password salah.",
+	"INVALID_EMAIL": "Format email tidak valid.",
+	"USER_DISABLED": "Akun ini dinonaktifkan.",
+	"OPERATION_NOT_ALLOWED": "Login email belum diaktifkan di Firebase.",
+	"TOO_MANY_ATTEMPTS_TRY_LATER": "Terlalu banyak percobaan. Coba lagi nanti."
+}
+
 var id_token := ""
 var refresh_token := ""
 var user_id := ""
-var user_email := ""
-var _request: HTTPRequest
-var _mode := ""
-var _auth_endpoint := ""
+var state: KLGameState
+var _busy := false
 
-func _ready() -> void:
-	_request = HTTPRequest.new()
-	_request.timeout = 25
-	add_child(_request)
-	_request.request_completed.connect(_on_request_completed)
+func restore(s: KLGameState) -> void:
+	state = s
+	id_token = s.id_token
+	refresh_token = s.refresh_token
+	user_id = s.uid
 
 func register(email: String, password: String) -> void:
-	_auth_request("accounts:signUp", email, password)
+	_authenticate("accounts:signUp", email, password)
 
 func login(email: String, password: String) -> void:
-	_auth_request("accounts:signInWithPassword", email, password)
+	_authenticate("accounts:signInWithPassword", email, password)
 
-func _auth_request(endpoint: String, email: String, password: String) -> void:
-	_auth_endpoint = endpoint
+func _authenticate(endpoint: String, email: String, password: String) -> void:
 	if email.strip_edges().is_empty() or password.length() < 6:
-		auth_error.emit("Masukkan email dan password minimal 6 karakter.")
+		auth_error.emit("Isi email dan password minimal 6 karakter.")
 		return
-	_mode = "auth"
-	var body := {"email": email.strip_edges(), "password": password, "returnSecureToken": true}
 	var url := "%s/%s?key=%s" % [KLFirebaseConfig.AUTH_BASE, endpoint, KLFirebaseConfig.API_KEY]
-	var err := _request.request(url, ["Content-Type: application/json"], HTTPClient.METHOD_POST, JSON.stringify(body))
-	if err != OK:
-		auth_error.emit("Tidak dapat memulai koneksi Firebase (%s)." % err)
-
-func _on_request_completed(result: int, response_code: int, response_headers: PackedStringArray, body: PackedByteArray) -> void:
-	var response_text := body.get_string_from_utf8()
-	var parsed = JSON.parse_string(response_text)
-
-	if result != HTTPRequest.RESULT_SUCCESS:
-		var network_message := "Koneksi Firebase gagal. Kode jaringan: %d." % result
-		if _mode == "auth": auth_error.emit(network_message)
-		else: cloud_error.emit(network_message)
+	var reply := await _send(url, HTTPClient.METHOD_POST, {"email": email.strip_edges(), "password": password, "returnSecureToken": true})
+	if reply.code != 200:
+		auth_error.emit(_explain(reply))
 		return
+	id_token = str(reply.data.get("idToken", ""))
+	refresh_token = str(reply.data.get("refreshToken", ""))
+	user_id = str(reply.data.get("localId", ""))
+	auth_success.emit(user_id, str(reply.data.get("email", email)))
 
-	if response_code < 200 or response_code >= 300:
-		var message := ""
-		if parsed is Dictionary:
-			var error_data = parsed.get("error", {})
-			if error_data is Dictionary:
-				message = str(error_data.get("message", ""))
-			elif error_data is String:
-				message = error_data
-
-		if message.is_empty():
-			message = "Firebase tidak memberikan pesan error."
-		if not response_text.strip_edges().is_empty():
-			message += " | Respons: " + response_text.left(320)
-		else:
-			message += " | Body kosong (%d byte)." % body.size()
-
-		if _mode == "auth":
-			message = "Auth %s — HTTP %d: %s" % [_auth_endpoint, response_code, message]
-			auth_error.emit(message)
-		else:
-			cloud_error.emit("HTTP %d: %s" % [response_code, message])
+func save_player(data: Dictionary, quiet := false) -> void:
+	if user_id.is_empty() or _busy:
 		return
-
-	if _mode == "auth":
-		if parsed is Dictionary:
-			id_token = str(parsed.get("idToken", ""))
-			refresh_token = str(parsed.get("refreshToken", ""))
-			user_id = str(parsed.get("localId", ""))
-			user_email = str(parsed.get("email", ""))
-			if id_token.is_empty() or user_id.is_empty():
-				auth_error.emit("Firebase merespons sukses tetapi token akun tidak ditemukan.")
-				return
-			auth_success.emit(user_id, user_email)
-		else:
-			auth_error.emit("Respons login Firebase bukan JSON yang valid.")
-	elif _mode == "cloud_load":
-		var fields: Dictionary = parsed.get("fields", {}) if parsed is Dictionary else {}
-		var raw := str(fields.get("saveData", {}).get("stringValue", "{}"))
-		var save_data = JSON.parse_string(raw)
-		cloud_loaded.emit(save_data if save_data is Dictionary else {})
-		cloud_success.emit("Cloud save berhasil dimuat.")
-	elif _mode == "cloud_save":
-		cloud_success.emit("Progress tersimpan ke cloud.")
-
-func save_player(data: Dictionary) -> void:
-	if id_token.is_empty() or user_id.is_empty():
-		cloud_error.emit("Login terlebih dahulu untuk menyimpan ke cloud.")
-		return
-	_mode = "cloud_save"
-	var url := "%s/kampungLifeSaves/%s?key=%s" % [KLFirebaseConfig.FIRESTORE_BASE, user_id, KLFirebaseConfig.API_KEY]
-	var fields := {"uid": {"stringValue": user_id}, "updatedAt": {"timestampValue": Time.get_datetime_string_from_system(true)}, "saveData": {"stringValue": JSON.stringify(data)}}
-	var headers := PackedStringArray(["Content-Type: application/json", "Authorization: Bearer " + id_token])
-	var err := _request.request(url, headers, HTTPClient.METHOD_PATCH, JSON.stringify({"fields": fields}))
-	if err != OK: cloud_error.emit("Cloud save tidak dapat dimulai.")
+	_busy = true
+	var stamp := Time.get_datetime_string_from_system(true) + "Z"
+	var reply := await _document(HTTPClient.METHOD_PATCH, {"fields": {
+		"uid": {"stringValue": user_id},
+		"updatedAt": {"timestampValue": stamp},
+		"saveData": {"stringValue": JSON.stringify(data)}}})
+	_busy = false
+	if reply.code != 200:
+		cloud_error.emit("Gagal menyimpan ke cloud. " + _explain(reply))
+	elif not quiet:
+		cloud_success.emit("Tersimpan di cloud.")
 
 func load_player() -> void:
-	if id_token.is_empty() or user_id.is_empty():
-		cloud_error.emit("Login terlebih dahulu untuk memuat cloud save.")
+	var reply := await _document(HTTPClient.METHOD_GET)
+	if reply.code == 404:
+		cloud_loaded.emit({})
 		return
-	_mode = "cloud_load"
-	var url := "%s/kampungLifeSaves/%s?key=%s" % [KLFirebaseConfig.FIRESTORE_BASE, user_id, KLFirebaseConfig.API_KEY]
-	var headers := PackedStringArray(["Authorization: Bearer " + id_token])
-	var err := _request.request(url, headers, HTTPClient.METHOD_GET)
-	if err != OK: cloud_error.emit("Permintaan cloud load gagal dimulai.")
+	if reply.code != 200:
+		cloud_error.emit(_explain(reply))
+		return
+	var raw := str(reply.data.get("fields", {}).get("saveData", {}).get("stringValue", "{}"))
+	var parsed: Variant = JSON.parse_string(raw)
+	cloud_loaded.emit(parsed if parsed is Dictionary else {})
 
-func get_loaded_save(body: PackedByteArray) -> Dictionary:
-	var parsed = JSON.parse_string(body.get_string_from_utf8())
-	if not parsed is Dictionary: return {}
-	var fields: Dictionary = parsed.get("fields", {})
-	var raw := str(fields.get("saveData", {}).get("stringValue", "{}"))
-	var data = JSON.parse_string(raw)
-	return data if data is Dictionary else {}
+# Token Firebase kedaluwarsa tiap jam: perbarui sekali lalu ulangi.
+func _document(method: int, body: Dictionary = {}) -> Dictionary:
+	var url := "%s/kampungLifeSaves/%s" % [KLFirebaseConfig.FIRESTORE_BASE, user_id]
+	var reply := await _send(url, method, body, id_token)
+	if reply.code == 401 and await _refresh():
+		reply = await _send(url, method, body, id_token)
+	return reply
+
+func _refresh() -> bool:
+	if refresh_token.is_empty():
+		return false
+	var url := "%s/token?key=%s" % [KLFirebaseConfig.TOKEN_BASE, KLFirebaseConfig.API_KEY]
+	var reply := await _send(url, HTTPClient.METHOD_POST, {"grant_type": "refresh_token", "refresh_token": refresh_token})
+	if reply.code != 200:
+		return false
+	id_token = str(reply.data.get("id_token", ""))
+	refresh_token = str(reply.data.get("refresh_token", refresh_token))
+	if state != null:
+		state.id_token = id_token
+		state.refresh_token = refresh_token
+	return not id_token.is_empty()
+
+func _send(url: String, method: int, body: Dictionary = {}, token := "") -> Dictionary:
+	var request := HTTPRequest.new()
+	request.timeout = 20
+	add_child(request)
+	var headers := PackedStringArray(["Content-Type: application/json"])
+	if not token.is_empty():
+		headers.append("Authorization: Bearer " + token)
+	var error := request.request(url, headers, method, "" if body.is_empty() else JSON.stringify(body))
+	if error != OK:
+		request.queue_free()
+		return {"code": 0, "data": {}}
+	var result: Array = await request.request_completed
+	request.queue_free()
+	if result[0] != HTTPRequest.RESULT_SUCCESS:
+		return {"code": 0, "data": {}}
+	var parsed: Variant = JSON.parse_string((result[3] as PackedByteArray).get_string_from_utf8())
+	return {"code": result[1], "data": parsed if parsed is Dictionary else {}}
+
+func _explain(reply: Dictionary) -> String:
+	if reply.code == 0:
+		return "Tidak ada koneksi ke server."
+	if reply.code == 403:
+		return "Akses cloud ditolak (aturan Firestore belum dipasang)."
+	var error: Variant = reply.data.get("error", {})
+	var message := str(error.get("message", "")) if error is Dictionary else str(error)
+	var key := message.get_slice(" ", 0)
+	return AUTH_MESSAGES.get(key, "Server menjawab %d. %s" % [reply.code, message])

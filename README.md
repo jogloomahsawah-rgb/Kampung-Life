@@ -1,41 +1,44 @@
 # KAMPUNG LIFE
-**Build Your Life. Create Your Story.**
+**Bangun hidupmu, mulai dari desa.**
 
-Godot 4 / GDScript project. Android-first isometric life and business simulation.
+Simulasi kehidupan desa 3D isometrik. Godot 4.7.2 / GDScript, renderer Compatibility, untuk web dan HP.
 
-## Firebase integration
-Uses the existing Firebase project discovered in the supplied FTTR City `config.js`:
-- Project ID: `city-fucktherules`
-- Firebase Authentication: Email/Password
-- Firestore collections reserved for this game: `kampungLifeUsers`, `kampungLifeSaves`, `kampungLifeLeaderboard`
+## Isi permainan
+- 13 lokasi di Desa Sukamaju dengan jalan, sungai, dan jembatan yang benar-benar membatasi gerak.
+- 18 misi utama berurutan dengan panah pemandu, ditambah 3 tugas harian.
+- 5 pekerjaan: empat dengan minigame ketepatan, satu mengantar paket keliling desa.
+- Bertani, beternak, memancing, menggiling padi, menabung, membangun, punya warung, rumah, dan kendaraan.
+- Siang-malam, hujan, kebutuhan (energi, lapar, haus, sehat), dan biaya puskesmas kalau pingsan.
+- Simpan otomatis di perangkat; akun dan simpan cloud opsional.
 
-Before testing login:
-1. Open Firebase Console for `city-fucktherules`.
-2. Enable Authentication > Sign-in method > Email/Password.
-3. Confirm Cloud Firestore is enabled.
-4. Merge `docs/firestore-rules-merge.txt` into the existing rules. Do not replace the FTTR City rules file wholesale.
-5. Open the project in Godot 4 and run `scenes/main.tscn`.
+## Kontrol
+| | HP | Komputer |
+|---|---|---|
+| Jalan | sentuh & geser di sisi kiri layar | WASD / panah |
+| Aksi | tombol kuning kanan bawah | E / Spasi |
+| Tas, Peta, Misi, Menu | tombol kanan atas | I, M, Q, Esc |
+| Zoom | – | roda mouse |
 
-## Controls
-- WASD / arrow keys to move in the desktop editor.
-- Use the on-screen action buttons to work, apply for jobs, buy stock, build a warung, rest and save.
-- Mobile touch joystick is a known remaining task in this build.
+## Menjalankan dan menguji
+Buka project di Godot 4.7.2 lalu tekan F5.
 
-## Upload through existing Termux Git configuration
-From the extracted project folder:
 ```bash
-cd ~/kampung-life
-git status
-git add .
-git commit -m "Build KAMPUNG LIFE playable systems"
-git push
+godot --headless --path . --import
+godot --headless --path . --fixed-fps 60 --script res://tests/run_tests.gd
 ```
-If you are uploading to a new GitHub repository and it has already been created/connected:
-```bash
-git remote -v
-git push -u origin main
-```
-Do not overwrite or push into the FTTR City repository. Use a separate repository named `kampung-life`.
 
-## Important
-This build is a development foundation and not a finished full-scale game. See `docs/DEVELOPMENT_STATUS.md`.
+CI menjalankan tes yang sama dan menolak build bila ada error GDScript. Push ke `main` otomatis memasang versi baru ke GitHub Pages (lihat `docs/WEB_BUILD.md`).
+
+## Struktur
+- `scripts/app.gd` – awal aplikasi dan menu; `scripts/main.gd` – gerak, aksi, penghubung sistem.
+- `scripts/game_state.gd` – seluruh data pemain dan save.
+- `scripts/*_system.gd` – aturan per fitur. Mengembalikan pesan; awalan `!` berarti gagal.
+- `scripts/items.gd` – semua barang dan harga.
+- `scripts/village_map.gd` – tata letak desa dan tabrakan; `village_builder.gd` – bentuk bangunannya.
+- `scripts/menu_panel.gd` – semua halaman menu.
+
+## Firebase
+Login memakai project `city-fucktherules`. Agar cloud save berfungsi: aktifkan Authentication Email/Password dan gabungkan `docs/firestore-rules-merge.txt` ke aturan yang ada (jangan ganti seluruh aturan FTTR City).
+
+## Lisensi font
+Baloo 2 dan Noto Color Emoji (subset), SIL Open Font License 1.1, teksnya di `assets/fonts/`.

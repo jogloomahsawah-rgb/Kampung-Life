@@ -1,15 +1,24 @@
 extends Node
 class_name KLGameState
 
+# Satu-satunya sumber data pemain. Semua sistem membaca & menulis ke sini.
 signal changed
 signal toast(message: String)
 
 const SAVE_PATH := "user://kampung_life_save.json"
+const DAY_NAMES := ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"]
+
+# Nama barang dari save versi lama.
+const LEGACY_ITEMS := {
+	"nasi_goreng": "Nasi Goreng", "air_mineral": "Air Mineral", "roti": "Roti",
+	"benih_padi": "Benih Padi", "pupuk": "Pupuk", "kayu": "Kayu", "batu": "Batu"
+}
 
 var uid := ""
 var email := ""
 var id_token := ""
 var refresh_token := ""
+
 var player_name := "Warga Baru"
 var gender := "Laki-laki"
 var cash := 250000
@@ -29,74 +38,180 @@ var job_title := "Belum bekerja"
 var home_id := "family_house"
 var owned_properties: Array[String] = []
 var vehicles: Array[String] = []
-var inventory: Dictionary = {"Beras": 2, "Air Mineral": 3, "Pupuk": 0, "Sayur": 0}
+var inventory: Dictionary = {}
 var businesses: Array[Dictionary] = []
 var business_stock: Dictionary = {}
 var world_flags: Dictionary = {}
-var last_saved_unix := 0
+var stats: Dictionary = {}
+var position := Vector2.INF
+var save_path := SAVE_PATH
+
+func _init() -> void:
+	reset()
+
+func reset() -> void:
+	player_name = "Warga Baru"
+	gender = "Laki-laki"
+	cash = 250000
+	bank = 0
+	energy = 100
+	hunger = 90
+	thirst = 90
+	health = 100
+	level = 1
+	xp = 0
+	reputation = 0
+	day = 1
+	hour = 7
+	minute = 0
+	job_id = "none"
+	job_title = "Belum bekerja"
+	home_id = "family_house"
+	owned_properties = []
+	vehicles = []
+	inventory = {"Nasi Goreng": 1, "Air Mineral": 2}
+	businesses = []
+	business_stock = {}
+	world_flags = {}
+	stats = {}
+	position = Vector2.INF
 
 func to_dict() -> Dictionary:
-	return {
-		"schemaVersion": 2, "playerName": player_name, "gender": gender,
+	var d := {
+		"schemaVersion": 3, "playerName": player_name, "gender": gender,
 		"cash": cash, "bank": bank, "energy": energy, "hunger": hunger,
 		"thirst": thirst, "health": health, "level": level, "xp": xp,
 		"reputation": reputation, "day": day, "hour": hour, "minute": minute,
 		"jobId": job_id, "jobTitle": job_title, "homeId": home_id,
 		"ownedProperties": owned_properties, "vehicles": vehicles,
 		"inventory": inventory, "businesses": businesses,
-		"businessStock": business_stock, "worldFlags": world_flags
+		"businessStock": business_stock, "worldFlags": world_flags,
+		"stats": stats
 	}
+	if position.is_finite():
+		d["position"] = [position.x, position.y]
+	return d
 
 func from_dict(d: Dictionary) -> void:
+	reset()
 	player_name = str(d.get("playerName", player_name))
 	gender = str(d.get("gender", gender))
-	cash = int(d.get("cash", cash)); bank = int(d.get("bank", bank))
-	energy = int(d.get("energy", energy)); hunger = int(d.get("hunger", hunger))
-	thirst = int(d.get("thirst", thirst)); health = int(d.get("health", health))
-	level = int(d.get("level", level)); xp = int(d.get("xp", xp))
-	reputation = int(d.get("reputation", reputation))
-	day = int(d.get("day", day)); hour = int(d.get("hour", hour)); minute = int(d.get("minute", minute))
-	job_id = str(d.get("jobId", job_id)); job_title = str(d.get("jobTitle", job_title))
+	cash = maxi(0, int(d.get("cash", cash)))
+	bank = maxi(0, int(d.get("bank", bank)))
+	energy = clampi(int(d.get("energy", energy)), 0, 100)
+	hunger = clampi(int(d.get("hunger", hunger)), 0, 100)
+	thirst = clampi(int(d.get("thirst", thirst)), 0, 100)
+	health = clampi(int(d.get("health", health)), 1, 100)
+	level = maxi(1, int(d.get("level", level)))
+	xp = maxi(0, int(d.get("xp", xp)))
+	reputation = maxi(0, int(d.get("reputation", reputation)))
+	day = maxi(1, int(d.get("day", day)))
+	hour = clampi(int(d.get("hour", hour)), 0, 23)
+	minute = clampi(int(d.get("minute", minute)), 0, 59)
+	job_id = str(d.get("jobId", job_id))
+	job_title = str(d.get("jobTitle", job_title))
 	home_id = str(d.get("homeId", home_id))
-	owned_properties.assign(d.get("ownedProperties", []))
-	vehicles.assign(d.get("vehicles", []))
-	inventory = d.get("inventory", inventory)
-	businesses = d.get("businesses", businesses)
-	business_stock = d.get("businessStock", business_stock)
-	world_flags = d.get("worldFlags", world_flags)
+	for value in _array(d.get("ownedProperties")):
+		owned_properties.append(str(value))
+	for value in _array(d.get("vehicles")):
+		vehicles.append(str(value))
+	# JSON hanya mengenal Array biasa, jadi isi array bertipe satu per satu.
+	for value in _array(d.get("businesses")):
+		if value is Dictionary:
+			businesses.append(value)
+	inventory = {}
+	var saved_items := _dict(d.get("inventory"))
+	for key in saved_items:
+		var item := str(LEGACY_ITEMS.get(key, key))
+		add_item(item, int(saved_items[key]))
+	var saved_stock := _dict(d.get("businessStock"))
+	for key in saved_stock:
+		business_stock[str(key)] = int(saved_stock[key])
+	world_flags = _dict(d.get("worldFlags")).duplicate(true)
+	var saved_stats := _dict(d.get("stats"))
+	for key in saved_stats:
+		stats[str(key)] = int(saved_stats[key])
+	var pos := _array(d.get("position"))
+	if pos.size() == 2:
+		position = Vector2(float(pos[0]), float(pos[1]))
 	changed.emit()
 
+func _array(value: Variant) -> Array:
+	return value if value is Array else []
+
+func _dict(value: Variant) -> Dictionary:
+	return value if value is Dictionary else {}
+
+func has_save() -> bool:
+	return FileAccess.file_exists(save_path)
+
 func save_local() -> bool:
-	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	var f := FileAccess.open(save_path, FileAccess.WRITE)
 	if f == null:
 		return false
 	f.store_string(JSON.stringify(to_dict()))
 	f.close()
-	last_saved_unix = int(Time.get_unix_time_from_system())
 	return true
 
-func load_local() -> bool:
-	if not FileAccess.file_exists(SAVE_PATH):
-		return false
-	var f := FileAccess.open(SAVE_PATH, FileAccess.READ)
+func read_local() -> Dictionary:
+	if not has_save():
+		return {}
+	var f := FileAccess.open(save_path, FileAccess.READ)
 	if f == null:
-		return false
-	var parsed = JSON.parse_string(f.get_as_text())
+		return {}
+	var parsed: Variant = JSON.parse_string(f.get_as_text())
 	f.close()
-	if parsed is Dictionary:
-		from_dict(parsed)
-		return true
-	return false
+	return _dict(parsed)
 
-func add_cash(amount: int) -> void:
-	cash = maxi(0, cash + amount)
-	changed.emit()
+func load_local() -> bool:
+	var data := read_local()
+	if data.is_empty():
+		return false
+	from_dict(data)
+	return true
+
+# --- Pembantu -------------------------------------------------------------
+
+func total_minutes() -> int:
+	return day * 1440 + hour * 60 + minute
+
+func day_name() -> String:
+	return DAY_NAMES[(day - 1) % 7]
+
+func item_count(item: String) -> int:
+	return int(inventory.get(item, 0))
+
+func add_item(item: String, amount: int) -> void:
+	var total := item_count(item) + amount
+	if total > 0:
+		inventory[item] = total
+	else:
+		inventory.erase(item)
+
+func use_energy(amount: int) -> void:
+	energy = clampi(energy - amount, 0, 100)
+
+func record(stat: String, amount: int = 1) -> void:
+	stats[stat] = int(stats.get(stat, 0)) + amount
+
+func stat(id: String) -> int:
+	return int(stats.get(id, 0))
+
+func xp_needed() -> int:
+	return level * 100
 
 func add_xp(amount: int) -> void:
 	xp += amount
-	while xp >= level * 100:
-		xp -= level * 100
+	while xp >= xp_needed():
+		xp -= xp_needed()
 		level += 1
 		reputation += 2
 		toast.emit("Naik level! Sekarang level %d." % level)
-	changed.emit()
+
+static func money(value: int) -> String:
+	var digits := str(absi(value))
+	var out := ""
+	while digits.length() > 3:
+		out = "." + digits.right(3) + out
+		digits = digits.left(digits.length() - 3)
+	return ("-Rp" if value < 0 else "Rp") + digits + out

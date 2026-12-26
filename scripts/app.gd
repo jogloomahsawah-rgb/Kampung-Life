@@ -1,64 +1,55 @@
 extends Node
 
-var _starting := false
+# Awal aplikasi: skala layar, latar desa 3D, menu utama, lalu permainan.
+const LANDSCAPE := Vector2i(1024, 576)
+const PORTRAIT := Vector2i(560, 996)
+
+var state: KLGameState
+var view: KLVillage3DView
+var auth: KLAuthScreen
+var game: KLGame
 
 func _ready() -> void:
-	# Wait until the main scene has finished attaching its children.
-	call_deferred("_bootstrap")
-
-func _bootstrap() -> void:
-	var state_script = load("res://scripts/game_state.gd")
-	if state_script == null:
-		_show_fatal_error("GameState gagal dimuat.")
-		return
-	var state = state_script.new()
+	KLSettings.load_all()
+	state = KLGameState.new()
 	state.name = "GameState"
-	get_tree().root.add_child(state)
-	_show_auth()
+	add_child(state)
+	add_child(KLSfx.new())
+	get_window().size_changed.connect(_fit_window)
+	_fit_window()
+	KLSettings.apply(get_viewport())
+	show_menu()
 
-func _show_auth() -> void:
-	var auth_script = load("res://scripts/auth_screen.gd")
-	if auth_script == null:
-		_show_fatal_error("Menu utama gagal dimuat. Periksa scripts/auth_screen.gd.")
-		return
-	var auth = auth_script.new()
+# UI tetap terbaca di HP tegak maupun mendatar.
+func _fit_window() -> void:
+	var size := get_window().size
+	get_window().content_scale_size = LANDSCAPE if size.x >= size.y else PORTRAIT
+
+func show_menu() -> void:
+	if is_instance_valid(game):
+		game.queue_free()
+		game = null
+	_new_view()
+	auth = KLAuthScreen.new()
 	auth.name = "AuthScreen"
-	auth.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	auth.authenticated.connect(_on_authenticated.bind(auth))
-	get_tree().root.add_child(auth)
+	auth.setup(state)
+	auth.start_requested.connect(start_game)
+	add_child(auth)
 
-func _on_authenticated(auth: Control) -> void:
-	if _starting:
-		return
-	_starting = true
-	auth.hide()
-	auth.queue_free()
-	call_deferred("_start_game")
+func _new_view() -> void:
+	if is_instance_valid(view):
+		view.queue_free()
+	view = KLVillage3DView.new()
+	view.name = "Village"
+	add_child(view)
 
-func _start_game() -> void:
-	var game_script = load("res://scripts/main.gd")
-	if game_script == null:
-		_starting = false
-		_show_fatal_error("Gagal memuat permainan (scripts/main.gd). Buka Output untuk detail error.")
+func start_game() -> void:
+	if is_instance_valid(game):
 		return
-	var game := Node2D.new()
+	if is_instance_valid(auth):
+		auth.queue_free()
+	game = KLGame.new()
 	game.name = "KampungLifeGame"
-	game.set_script(game_script)
-	get_tree().root.add_child(game)
-
-func _show_fatal_error(message: String) -> void:
-	push_error(message)
-	var screen := Control.new()
-	screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var panel := PanelContainer.new()
-	panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	panel.offset_left = -250
-	panel.offset_top = -90
-	panel.offset_right = 250
-	panel.offset_bottom = 90
-	screen.add_child(panel)
-	var label := Label.new()
-	label.text = "KAMPUNG LIFE\n\n" + message
-	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	panel.add_child(label)
-	get_tree().root.add_child(screen)
+	game.setup(state, view)
+	game.exit_requested.connect(show_menu, CONNECT_DEFERRED)
+	add_child(game)

@@ -1,63 +1,72 @@
 extends Node
 class_name KLShopSystem
 
-signal transaction_completed(message: String)
-
-const GOODS := {
-	"nasi_goreng": {"name":"Nasi Goreng","price":15000,"type":"food","restore":35},
-	"air_mineral": {"name":"Air Mineral","price":5000,"type":"drink","restore":40},
-	"roti": {"name":"Roti","price":8000,"type":"food","restore":20},
-	"benih_padi": {"name":"Benih Padi","price":12000,"type":"material","restore":0},
-	"pupuk": {"name":"Pupuk","price":18000,"type":"material","restore":0},
-	"kayu": {"name":"Kayu","price":10000,"type":"material","restore":0}
-}
+# Belanja, menjual hasil, memakai barang, dan menggiling padi.
+# Semua sistem mengembalikan pesan; awalan "!" menandakan gagal.
+const PASAR := ["Benih Padi", "Pupuk", "Umpan", "Pakan Ayam", "Pakan Sapi", "Sayur", "Beras"]
+const MATERIAL := ["Kayu", "Batu", "Semen"]
+const WARUNG := ["Nasi Goreng", "Roti", "Air Mineral"]
+const MILL_FEE := 500
 
 var state: KLGameState
 
-func setup(player_state: KLGameState) -> void:
-	state = player_state
+func setup(s: KLGameState) -> void:
+	state = s
 
-func buy(id: String, amount: int = 1) -> String:
-	if not GOODS.has(id) or amount < 1 or amount > 99:
-		return "Barang atau jumlah tidak valid."
-	var item: Dictionary = GOODS[id]
-	var total: int = int(item.price) * amount
+func buy(item: String, amount: int = 1) -> String:
+	var price := int(KLItems.DATA.get(item, {}).get("buy", 0))
+	if price <= 0 or amount < 1:
+		return "!Barang tidak dijual."
+	var total := price * amount
 	if state.cash < total:
-		return "Uang tidak cukup. Dibutuhkan Rp%d." % total
+		return "!Uang kurang. Butuh %s." % KLGameState.money(total)
 	state.cash -= total
-	state.inventory[id] = int(state.inventory.get(id, 0)) + amount
-	state.changed.emit()
-	state.save_local()
-	var message := "Berhasil membeli %s x%d." % [item.name, amount]
-	transaction_completed.emit(message)
-	return message
+	state.add_item(item, amount)
+	state.record("buy", amount)
+	return "Membeli %d %s." % [amount, item]
 
-func use(id: String) -> String:
-	if not GOODS.has(id):
-		return "Barang tidak ditemukan."
-	if int(state.inventory.get(id, 0)) < 1:
-		return "Barang tidak tersedia."
-	var item: Dictionary = GOODS[id]
-	match item.type:
-		"food":
-			state.hunger = mini(100, state.hunger + int(item.restore))
-		"drink":
-			state.thirst = mini(100, state.thirst + int(item.restore))
-		_:
-			return "Barang ini belum bisa digunakan."
-	state.inventory[id] = int(state.inventory[id]) - 1
-	state.changed.emit()
-	state.save_local()
-	return "%s berhasil digunakan." % item.name
+func sell(item: String, amount: int) -> String:
+	var price := int(KLItems.DATA.get(item, {}).get("sell", 0))
+	if price <= 0 or amount < 1:
+		return "!Barang ini tidak laku di pasar."
+	if state.item_count(item) < amount:
+		return "!Stok %s tidak cukup." % item
+	var revenue := price * amount
+	state.add_item(item, -amount)
+	state.cash += revenue
+	state.record("sell", amount)
+	state.record("earned", revenue)
+	return "Menjual %d %s, dapat %s." % [amount, item, KLGameState.money(revenue)]
 
-func sell(id: String, amount: int = 1) -> String:
-	if not GOODS.has(id) or amount < 1:
-		return "Transaksi tidak valid."
-	if int(state.inventory.get(id, 0)) < amount:
-		return "Barang tidak cukup."
-	var price: int = int(GOODS[id].price) * amount * 65 / 100
-	state.inventory[id] = int(state.inventory[id]) - amount
-	state.cash += price
-	state.changed.emit()
-	state.save_local()
-	return "Barang terjual. Kamu menerima Rp%d." % price
+func use(item: String) -> String:
+	var data: Dictionary = KLItems.DATA.get(item, {})
+	var type := str(data.get("type", ""))
+	if state.item_count(item) < 1:
+		return "!%s habis." % item
+	if type == "food":
+		if state.hunger >= 100:
+			return "!Kamu masih kenyang."
+		state.hunger = mini(100, state.hunger + int(data.restore))
+		state.record("eat")
+		state.add_item(item, -1)
+		return "Makan %s. Kenyang!" % item
+	if type == "drink":
+		if state.thirst >= 100:
+			return "!Kamu tidak haus."
+		state.thirst = mini(100, state.thirst + int(data.restore))
+		state.record("drink")
+		state.add_item(item, -1)
+		return "Minum %s. Segar!" % item
+	return "!Barang ini tidak bisa dipakai langsung."
+
+func mill(batches: int) -> String:
+	if batches < 1 or state.item_count("Padi") < batches * 2:
+		return "!Butuh minimal 2 Padi untuk 1 Beras."
+	var fee := MILL_FEE * batches
+	if state.cash < fee:
+		return "!Uang kurang untuk ongkos giling."
+	state.cash -= fee
+	state.add_item("Padi", -batches * 2)
+	state.add_item("Beras", batches)
+	state.record("mill", batches)
+	return "Menggiling %d Padi menjadi %d Beras." % [batches * 2, batches]

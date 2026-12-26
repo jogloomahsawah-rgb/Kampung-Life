@@ -1,493 +1,442 @@
-extends Node2D
+extends Node
+class_name KLGame
 
-const TILE_W := 72.0
-const TILE_H := 36.0
+# Penghubung: gerak pemain, aksi di lokasi, dan alur antar sistem.
+signal exit_requested
+
+const WALK_SPEED := 4.6
+const AUTOSAVE := 30.0
+const SPAWN := "Rumah"
+
 var state: KLGameState
-var jobs: KLJobManager
-var economy: KLEconomyManager
-var business: KLBusinessManager
-var properties: KLPropertyManager
-var npcs: KLNPCManager
+var view: KLVillage3DView
+var life: KLLifeSystem
+var shop: KLShopSystem
+var bank: KLBankSystem
+var career: KLCareerSystem
+var farm: KLFarmSystem
+var livestock: KLLivestockSystem
+var construction: KLConstructionSystem
+var housing: KLHousingSystem
+var transport: KLTransportSystem
+var business: KLBusinessSystem
+var quests: KLQuestSystem
 var firebase: KLFirebaseService
-var player: CharacterBody2D
-var hud: Label
-var hud_ui: KLHudUI
-var toast_label: Label
-var nearby := "Jalan Desa"
-var clock_tick := 0.0
-var autosave_elapsed := 0.0
-var world_3d_view: Node3D
-var world_viewport: SubViewport
-var world_view_container: SubViewportContainer
-var mission_label: Label
-var mission_detail: Label
-var action_menu: PanelContainer
-var controls_layer: CanvasLayer
-var mobile_controls: KLMobileControls
-var village_world: KLVillageWorld
-var village_life: KLVillageLife
-var day_cycle: KLDayCycle
-var needs_system: KLNeedsSystem
-var inventory_system: KLInventorySystem
-var dialogue_system: KLDialogueSystem
-var npc_interactions: KLNPCInteractions
-var shop_system: KLShopSystem
-var quest_system: KLQuestSystem
-var lifecycle: KLPlayerLifecycle
-var career_system: KLCareerSystem
-var career_ui: KLCareerUI
-var transport_system: KLTransportSystem
-var transport_ui: KLTransportUI
-var housing_system: KLHousingSystem
-var housing_ui: KLHousingUI
-var construction_system: KLConstructionSystem
-var construction_ui: KLConstructionUI
-var farm_system: KLFarmSystem
-var farm_ui: KLFarmUI
-var livestock_system: KLLivestockSystem
-var livestock_ui: KLLivestockUI
-var customer_system: KLBusinessCustomerSystem
-var customer_ui: KLBusinessCustomerUI
-var expansion_system: KLBusinessExpansionSystem
-var expansion_ui: KLBusinessExpansionUI
-var action_panel: VBoxContainer
-var npc_labels: Array[Dictionary] = []
+var hud: KLHudUI
+var panel: KLMenuPanel
+var controls: KLMobileControls
+var minigame: KLTimingGame
 
-var points := {
-	"Warung Makan": Vector2(-5.85, 0.03),
-	"Rumah": Vector2(-14.12, 1.91),
-	"Pasar Desa": Vector2(2.98, 1.91),
-	"Sawah Timur": Vector2(-17.99, 5.0),
-	"Bengkel Pak Darto": Vector2(11.81, -2.79),
-	"Agen Ekspedisi": Vector2(16.22, 2.79),
-	"Penggilingan": Vector2(-1.43, -3.83),
-	"Balai Desa": Vector2(-5.85, 3.34)
-}
+var player_pos := Vector2.ZERO
+var location := ""
+# Rute kurir yang sedang berjalan: {stops, done, elapsed, par}
+var route := {}
+var _autosave := 0.0
+var _ui: CanvasLayer
+var _fade: ColorRect
+
+func setup(game_state: KLGameState, village: KLVillage3DView) -> void:
+	state = game_state
+	view = village
 
 func _ready() -> void:
-	# Render the detailed 3D village in a mobile-sized viewport.
-	_setup_3d_view()
-	village_world = KLVillageWorld.new()
-	village_world.name = "VillageWorld"
-	add_child(village_world)
-	village_world.visible = false
-	village_life = KLVillageLife.new()
-	village_life.name = "VillageLife"
-	village_life.visible = false
-	add_child(village_life)
-	day_cycle = KLDayCycle.new()
-	day_cycle.name = "DayCycle"
-	day_cycle.set_time(8, 0)
-	add_child(day_cycle)
-	inventory_system = KLInventorySystem.new()
-	inventory_system.name = "InventorySystem"
-	add_child(inventory_system)
-	state = get_node("/root/GameState")
-	jobs = KLJobManager.new(); economy = KLEconomyManager.new()
-	business = KLBusinessManager.new(); properties = KLPropertyManager.new()
-	npcs = KLNPCManager.new()
-	firebase = KLFirebaseService.new(); add_child(firebase)
-	firebase.cloud_success.connect(_toast)
-	firebase.cloud_error.connect(_toast)
-	firebase.cloud_loaded.connect(_on_cloud_loaded)
-	firebase.id_token = state.id_token
-	firebase.user_id = state.uid
-	state.load_local()
-	village_world.setup(state)
-	career_system = KLCareerSystem.new()
-	career_system.name = "CareerSystem"
-	career_system.setup(state)
-	add_child(career_system)
-	career_ui = KLCareerUI.new()
-	career_ui.name = "CareerUI"
-	career_ui.setup(career_system)
-	add_child(career_ui)
-	shop_system = KLShopSystem.new()
-	shop_system.name = "ShopSystem"
-	shop_system.setup(state)
-	add_child(shop_system)
-	quest_system = KLQuestSystem.new()
-	quest_system.name = "QuestSystem"
-	quest_system.setup(state)
-	add_child(quest_system)
-	lifecycle = KLPlayerLifecycle.new()
-	lifecycle.name = "PlayerLifecycle"
-	lifecycle.setup(state)
-	add_child(lifecycle)
-	dialogue_system = KLDialogueSystem.new()
-	dialogue_system.name = "DialogueSystem"
-	add_child(dialogue_system)
-	npc_interactions = KLNPCInteractions.new()
-	npc_interactions.name = "NPCInteractions"
-	npc_interactions.setup(state, dialogue_system)
-	add_child(npc_interactions)
-	_build_player()
-	housing_system = KLHousingSystem.new()
-	housing_system.name = "HousingSystem"
-	housing_system.setup(state)
-	add_child(housing_system)
-	housing_ui = KLHousingUI.new()
-	housing_ui.name = "HousingUI"
-	housing_ui.setup(housing_system)
-	add_child(housing_ui)
-	transport_system = KLTransportSystem.new()
-	transport_system.name = "TransportSystem"
-	transport_system.setup(state, player, points)
-	add_child(transport_system)
-	transport_ui = KLTransportUI.new()
-	transport_ui.name = "TransportUI"
-	transport_ui.setup(transport_system)
-	add_child(transport_ui)
-	construction_system = KLConstructionSystem.new()
-	construction_system.name = "ConstructionSystem"
-	construction_system.setup(state, village_world)
-	add_child(construction_system)
-	construction_ui = KLConstructionUI.new()
-	construction_ui.name = "ConstructionUI"
-	construction_ui.setup(construction_system)
-	add_child(construction_ui)
-	farm_system = KLFarmSystem.new()
-	farm_system.name = "FarmSystem"
-	farm_system.setup(state, village_world)
-	add_child(farm_system)
-	farm_ui = KLFarmUI.new()
-	farm_ui.name = "FarmUI"
-	farm_ui.setup(farm_system)
-	add_child(farm_ui)
-	livestock_system = KLLivestockSystem.new()
-	livestock_system.name = "LivestockSystem"
-	livestock_system.setup(state)
-	add_child(livestock_system)
-	livestock_ui = KLLivestockUI.new()
-	livestock_ui.name = "LivestockUI"
-	livestock_ui.setup(livestock_system)
-	add_child(livestock_ui)
-	customer_system = KLBusinessCustomerSystem.new()
-	customer_system.name = "BusinessCustomerSystem"
-	customer_system.setup(state)
-	add_child(customer_system)
-	customer_ui = KLBusinessCustomerUI.new()
-	customer_ui.name = "BusinessCustomerUI"
-	customer_ui.setup(customer_system)
-	add_child(customer_ui)
-	expansion_system = KLBusinessExpansionSystem.new()
-	expansion_system.name = "BusinessExpansionSystem"
-	expansion_system.setup(state)
-	add_child(expansion_system)
-	expansion_ui = KLBusinessExpansionUI.new()
-	expansion_ui.name = "BusinessExpansionUI"
-	expansion_ui.setup(expansion_system)
-	add_child(expansion_ui)
-	_build_hud()
-	mobile_controls = KLMobileControls.new()
-	mobile_controls.interact_callback = _interact
-	mobile_controls.work_callback = _work
-	mobile_controls.rest_callback = _rest
-	add_child(mobile_controls)
-	_refresh()
+	life = _system(KLLifeSystem.new())
+	shop = _system(KLShopSystem.new())
+	bank = _system(KLBankSystem.new())
+	career = _system(KLCareerSystem.new())
+	farm = _system(KLFarmSystem.new())
+	construction = _system(KLConstructionSystem.new())
+	livestock = _system(KLLivestockSystem.new())
+	housing = _system(KLHousingSystem.new())
+	transport = _system(KLTransportSystem.new())
+	business = _system(KLBusinessSystem.new())
+	quests = _system(KLQuestSystem.new())
+	firebase = KLFirebaseService.new()
+	add_child(firebase)
+	firebase.restore(state)
+	firebase.cloud_success.connect(report)
+	firebase.cloud_error.connect(func(message): report("!" + message))
 
-func _build_player() -> void:
-	player = CharacterBody2D.new()
-	player.name = "Player"
-	add_child(player)
-	player.position = _iso(points["Warung Makan"])
-	player.visible = false
-	var body := Polygon2D.new()
-	body.polygon = PackedVector2Array([Vector2(0,-20),Vector2(12,-6),Vector2(9,12),Vector2(-9,12),Vector2(-12,-6)])
-	body.color = Color("#315b83")
-	player.add_child(body)
-	var head := Polygon2D.new()
-	head.polygon = PackedVector2Array([Vector2(0,-31),Vector2(8,-23),Vector2(0,-15),Vector2(-8,-23)])
-	head.color = Color("#e9b58b")
-	player.add_child(head)
+	player_pos = state.position if state.position.is_finite() and KLMap.is_walkable(state.position) else KLMap.entrance(SPAWN)
+	_build_ui()
+	view.player_pos = player_pos
+	view.setup(state, farm)
+	view.avatar.ride(transport.active())
 
-func _setup_3d_view() -> void:
-	var background_layer := CanvasLayer.new()
-	background_layer.name = "3D Background"
-	background_layer.layer = 1
-	add_child(background_layer)
+	life.hour_passed.connect(business.on_hour)
+	life.day_started.connect(_on_new_day)
+	life.fainted.connect(_on_fainted)
+	state.toast.connect(hud.toast)
+	quests.completed.connect(func(message):
+		KLSfx.play("win")
+		hud.toast(message))
+	apply_settings()
+	_after_change()
+	if state.stat("shift") == 0 and state.day == 1:
+		hud.toast("Selamat datang di Sukamaju, %s! Ikuti panah kuning." % state.player_name)
 
-	world_view_container = SubViewportContainer.new()
-	world_view_container.name = "World View"
-	world_view_container.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	world_view_container.stretch = true
-	world_view_container.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	world_view_container.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	background_layer.add_child(world_view_container)
+func _system(node: Node) -> Node:
+	add_child(node)
+	node.setup(state)
+	return node
 
-	world_viewport = SubViewport.new()
-	world_viewport.size = Vector2i(960, 540)
-	world_viewport.own_world_3d = true
-	world_viewport.world_3d = World3D.new()
-	world_viewport.transparent_bg = false
-	world_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	world_viewport.gui_disable_input = true
-	world_view_container.add_child(world_viewport)
+func _build_ui() -> void:
+	_ui = CanvasLayer.new()
+	add_child(_ui)
+	controls = KLMobileControls.new()
+	_ui.add_child(controls)
+	hud = KLHudUI.new()
+	_ui.add_child(hud)
+	hud.open_page.connect(open_page)
+	hud.action_pressed.connect(interact)
+	panel = KLMenuPanel.new()
+	_ui.add_child(panel)
+	panel.setup(self)
+	panel.closed.connect(_update_pause)
+	# Pesan harus terlihat di atas panel.
+	var top := CanvasLayer.new()
+	top.layer = 5
+	add_child(top)
+	var holder := Control.new()
+	holder.theme = KLUi.theme()
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	holder.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	top.add_child(holder)
+	hud.toast_box.reparent(holder, false)
+	_fade = ColorRect.new()
+	_fade.color = Color(0.05, 0.05, 0.1, 0.0)
+	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	holder.add_child(_fade)
 
-	world_3d_view = Node3D.new()
-	world_3d_view.set_script(load("res://scripts/village_3d_view.gd"))
-	world_viewport.add_child(world_3d_view)
-	world_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+func busy() -> bool:
+	return panel.visible or is_instance_valid(minigame)
 
-func _build_hud() -> void:
-	controls_layer = CanvasLayer.new()
-	controls_layer.layer = 2
-	add_child(controls_layer)
+func _update_pause() -> void:
+	life.running = not busy()
+	hud.visible = not is_instance_valid(minigame)
+	hud.layout(panel.visible)
+	if busy():
+		controls.release()
+	controls.set_process_unhandled_input(not busy())
+	controls.visible = not busy()
 
-	var root := Control.new()
-	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	controls_layer.add_child(root)
+func open_page(id: String) -> void:
+	panel.open(id)
+	_update_pause()
 
-	# HUD baru: ringan, gaya realistis (lihat scripts/hud_ui.gd).
-	hud_ui = KLHudUI.new()
-	hud_ui.name = "HudUI"
-	hud_ui.on_menu = _toggle_action_menu
-	hud_ui.on_phone = _toggle_action_menu
-	hud_ui.on_action = _interact
-	root.add_child(hud_ui)
-	mission_label = hud_ui.mission_title_label
-	mission_detail = hud_ui.mission_desc_label
-
-	# The old full action grid is retained inside a collapsible menu.
-	action_menu = PanelContainer.new()
-	action_menu.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
-	action_menu.offset_left = -330
-	action_menu.offset_top = -210
-	action_menu.offset_right = -18
-	action_menu.offset_bottom = 210
-	action_menu.visible = false
-	var menu_style := StyleBoxFlat.new()
-	menu_style.bg_color = Color(0.08,0.10,0.09,0.94)
-	menu_style.set_corner_radius_all(12)
-	menu_style.content_margin_left = 10
-	menu_style.content_margin_right = 10
-	menu_style.content_margin_top = 10
-	menu_style.content_margin_bottom = 10
-	action_menu.add_theme_stylebox_override("panel",menu_style)
-	root.add_child(action_menu)
-	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(300,390)
-	action_menu.add_child(scroll)
-	var actions := GridContainer.new()
-	actions.columns = 2
-	actions.add_theme_constant_override("h_separation",7)
-	actions.add_theme_constant_override("v_separation",7)
-	scroll.add_child(actions)
-	_add_action(actions,"INTERAKSI",_interact)
-	_add_action(actions,"KERJA / SHIFT",_work)
-	_add_action(actions,"LAMAR KERJA",_apply_job)
-	_add_action(actions,"BELI STOK",_buy_stock)
-	_add_action(actions,"BANGUN WARUNG",_build_warung)
-	_add_action(actions,"LAPORAN USAHA",_run_business)
-	_add_action(actions,"PROPERTI",_buy_asset)
-	_add_action(actions,"SIMPAN LOKAL",_save_local)
-	_add_action(actions,"SIMPAN CLOUD",_save_cloud)
-	_add_action(actions,"MUAT CLOUD",_load_cloud)
-	_add_action(actions,"ISTIRAHAT",_rest)
-	_add_action(actions,"BUKA TOKO",_open_shop)
-	_add_action(actions,"MISI HARIAN",_show_quests)
-	_add_action(actions,"SIMPAN PROGRES",_save_local)
-	_add_action(actions,"KARIER",func(): career_ui.toggle())
-	_add_action(actions,"TRANSPORTASI",func(): transport_ui.toggle())
-	_add_action(actions,"RUMAH & PROPERTI",func(): housing_ui.toggle())
-	_add_action(actions,"KONSTRUKSI",func(): construction_ui.toggle())
-	_add_action(actions,"PERTANIAN",func(): farm_ui.toggle())
-	_add_action(actions,"PETERNAKAN",func(): livestock_ui.toggle())
-	_add_action(actions,"LAPORAN WARUNG",func(): customer_ui.toggle())
-	_add_action(actions,"KELOLA USAHA",func(): expansion_ui._toggle())
-	_refresh_hud()
-
-func _toggle_action_menu() -> void:
-	if is_instance_valid(action_menu):
-		action_menu.visible = not action_menu.visible
-
-func _refresh_hud() -> void:
-	if is_instance_valid(hud):
-		hud.text = "%s  |  Rp%d  |  Bank Rp%d\nEnergi %d  Lapar %d  Haus %d  Sehat %d\nHari %d • %02d:%02d  |  %s" % [state.player_name,state.cash,state.bank,state.energy,state.hunger,state.thirst,state.health,state.day,state.hour,state.minute,state.job_title]
-	if is_instance_valid(hud_ui) and hud_ui.is_node_ready():
-		var mission_title := "Mulai Bekerja"
-		var mission_desc := "Selesaikan satu shift pekerjaan."
-		var done := 0
-		var total := 0
-		if is_instance_valid(quest_system) and not quest_system.quests.is_empty():
-			var q: Dictionary = quest_system.quests[0]
-			mission_title = str(q.get("title",mission_title))
-			mission_desc = "%s  •  %d/%d" % [str(q.get("description",mission_desc)),int(q.get("progress",0)),int(q.get("target",1))]
-			total = quest_system.quests.size()
-			for quest in quest_system.quests:
-				if bool(quest.get("done",false)): done += 1
-
-		hud_ui.refresh({
-			"hour": state.hour, "minute": state.minute, "day": state.day,
-			"energy": state.energy, "reputation": state.reputation,
-			"rank": maxi(1, 1000000-state.reputation*120),
-			"mission_count": "%d/%d" % [done,total],
-			"mission_title": mission_title, "mission_desc": mission_desc,
-			"nearby": nearby,
-		})
-func _add_action(parent: GridContainer, label: String, callback: Callable) -> void:
-	if state.uid.is_empty() and (label == "SIMPAN CLOUD" or label == "MUAT CLOUD"):
-		return
-	var b := Button.new(); b.text = label; b.custom_minimum_size = Vector2(155,44); b.pressed.connect(callback); parent.add_child(b)
-
-func _notification(what: int) -> void:
-	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_PREDELETE:
-		if is_instance_valid(state):
-			state.save_local()
+# --- Per frame -------------------------------------------------------------
 
 func _process(delta: float) -> void:
-	autosave_elapsed += delta
-	if autosave_elapsed >= 30.0:
-		autosave_elapsed = 0.0
-		state.save_local()
+	_autosave += delta
+	if _autosave >= AUTOSAVE:
+		save()
+	_move(delta)
+	location = KLMap.nearest_location(player_pos)
+	if not route.is_empty():
+		_update_route(delta)
+	hud.set_action("" if busy() else _action_text())
+	_update_guide()
+	var tracker := _tracker()
+	hud.refresh(state, farm.is_raining(), tracker[0], tracker[1])
+
+func _move(delta: float) -> void:
 	var direction := Vector2.ZERO
-	if mobile_controls and mobile_controls.move_vector.length() > 0.12:
-		direction = mobile_controls.move_vector
-	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT): direction.x -= 1
-	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): direction.x += 1
-	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP): direction.y -= 1
-	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN): direction.y += 1
-	if direction.length() > 0:
-		var iso := Vector2(direction.x-direction.y,(direction.x+direction.y)*0.5).normalized()
-		player.velocity = iso * 180
-	else: player.velocity = Vector2.ZERO
-	player.move_and_slide()
-	if is_instance_valid(world_3d_view):
-		world_3d_view.call("set_player_screen_position", player.position)
-	clock_tick += delta
-	if clock_tick >= 12.0:
-		clock_tick = 0
-		_advance_time()
-	_refresh_nearby()
+	if not busy():
+		direction = controls.move_vector if controls.move_vector.length() > 0.15 else Vector2.ZERO
+		if direction == Vector2.ZERO:
+			direction = Vector2(
+				int(Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT)) - int(Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT)),
+				int(Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN)) - int(Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP))).limit_length(1.0)
+	# Arah layar -> arah dunia; kamera melihat dari sudut 45 derajat.
+	var motion := direction.rotated(-PI / 4.0) * WALK_SPEED * transport.speed_multiplier() * delta
+	if state.energy <= 0:
+		motion *= 0.5
+	var next := KLMap.slide(player_pos, motion)
+	var moved := next - player_pos
+	player_pos = next
+	state.position = player_pos
+	view.place_player(player_pos, moved)
 
-func _iso(g: Vector2) -> Vector2:
-	return Vector2((g.x-g.y)*TILE_W*0.5,(g.x+g.y)*TILE_H*0.5)
+func _update_guide() -> void:
+	var target := quests.target_location()
+	if not route.is_empty():
+		target = route.stops[route.done]
+	view.guide_target = KLMap.entrance(target) if not target.is_empty() and location != target else Vector2.INF
 
-func _draw_building(g: Vector2, label: String) -> void:
-	var p := _iso(g)
-	var col := Color("#d89c55") if label.contains("Warung") else (Color("#d7c36e") if label.contains("Pasar") else Color("#c66f5c"))
-	draw_colored_polygon(PackedVector2Array([p+Vector2(-27,0),p+Vector2(0,13),p+Vector2(27,0),p+Vector2(0,-13)]),col.lightened(0.18))
-	draw_colored_polygon(PackedVector2Array([p+Vector2(-27,0),p+Vector2(0,13),p+Vector2(0,45),p+Vector2(-27,30)]),col.darkened(0.22))
-	draw_colored_polygon(PackedVector2Array([p+Vector2(27,0),p+Vector2(0,13),p+Vector2(0,45),p+Vector2(27,30)]),col.darkened(0.12))
-	draw_string(ThemeDB.fallback_font,p+Vector2(-55,61),label,HORIZONTAL_ALIGNMENT_CENTER,110,10,Color("#17251b"))
+func _tracker() -> Array:
+	if not route.is_empty():
+		return ["📦 Antar paket %d/%d" % [route.done + 1, route.stops.size()], "Ke %s. Makin cepat makin besar upahnya!" % route.stops[route.done]]
+	var quest := quests.current()
+	if quest.is_empty():
+		return ["", ""]
+	return ["⭐ " + quest.title, "%s (%s)" % [quest.text, panel._progress_text(quests.progress(quest), quest.target)] if int(quest.target) > 1 else quest.text]
 
-func _draw_tree(g: Vector2) -> void:
-	var p := _iso(g)
-	draw_circle(p+Vector2(0,-14),17,Color("#3d8050"))
-	draw_circle(p+Vector2(-8,-19),10,Color("#55965a"))
-	draw_rect(Rect2(p.x-3,p.y-5,6,22),Color("#79543a"))
+func _action_text() -> String:
+	if not route.is_empty():
+		return ""
+	if location == "Sawah":
+		match farm.next_action(_plot()):
+			"plant": return "🌱 Tanam (%d benih)" % state.item_count("Benih Padi")
+			"water": return "💧 Siram"
+			"fertilize": return "🧪 Beri pupuk"
+			"harvest": return "🌾 Panen!"
+		if state.job_id == "farmer":
+			return "💼 Kerja di sawah"
+		return "🌾 " + farm.status(_plot())
+	var villager := view.nearest_villager(player_pos)
+	if not villager.is_empty() and location.is_empty():
+		return "💬 Sapa " + villager.data.name
+	return "%s %s" % [KLMap.PLACES[location].icon, location] if not location.is_empty() else ""
 
-func _refresh_nearby() -> void:
-	var nearest := "Jalan Desa"; var best := 999999.0
-	for name in points:
-		var d := player.position.distance_to(_iso(points[name]))
-		if d < best: best=d; nearest=name
-	nearby = nearest if best < 100 else "Jalan Desa"
-	_refresh()
+func _plot() -> String:
+	return KLFarmSystem.PLOTS[KLMap.nearest_plot(player_pos)]
 
-func _refresh() -> void:
-	_refresh_hud()
+func _unhandled_key_input(event: InputEvent) -> void:
+	if not event.is_pressed() or event.is_echo() or busy():
+		return
+	match event.keycode:
+		KEY_E, KEY_SPACE, KEY_ENTER: interact()
+		KEY_I, KEY_B: open_page("bag")
+		KEY_M: open_page("travel")
+		KEY_Q: open_page("quests")
+		KEY_ESCAPE, KEY_TAB: open_page("phone")
 
-func _toast(message: String) -> void:
-	if is_instance_valid(toast_label): toast_label.text = message
-	_refresh()
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed and not busy():
+		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
+			view.zoom = maxf(0.7, view.zoom - 0.08)
+		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			view.zoom = minf(1.7, view.zoom + 0.08)
 
-func _advance_time() -> void:
-	state.minute += 10
-	if state.minute >= 60:
-		state.minute -= 60
-		state.hour += 1
-	if state.hour >= 24:
-		state.hour = 0
-		state.day += 1
-		state.hunger = maxi(0, state.hunger - 8)
-		state.thirst = maxi(0, state.thirst - 10)
-		state.energy = mini(100, state.energy + 15)
+# --- Aksi --------------------------------------------------------------------
 
-	# Simulasi bisnis dijalankan setelah jam dan hari diperbarui.
-	customer_system.update_time()
-	if state.hunger == 0 or state.thirst == 0:
-		state.health = maxi(1, state.health - 2)
+func report(message: String) -> void:
+	if message.is_empty():
+		return
+	KLSfx.play("error" if message.begins_with("!") else "coin")
+	hud.toast(message)
+	_after_change()
+	save()
+
+func _after_change() -> void:
+	quests.check()
+	view.refresh_world()
+	view.avatar.ride(transport.active())
 	state.changed.emit()
 
-func _interact() -> void:
-	npc_interactions.interact(nearby)
-	match nearby:
-		"Rumah": _toast(housing_system.rest_at_home())
-		"Pasar Desa": _buy_stock()
-		"Sawah Timur": _toast("Sawah milik warga. Cari lowongan Petani untuk bekerja.")
-		"Warung Makan": _toast(economy.sell_stock(state,"Sayur",1))
-		"Bengkel Pak Darto": _toast("Pak Darto: Servis kendaraan tersedia pada pembaruan berikutnya.")
-		"Agen Ekspedisi": _toast("Agen ekspedisi: kamu bisa melamar pekerjaan kurir.")
-		"Penggilingan": _toast(economy.buy_stock(state,"Beras",5))
-		"Balai Desa": _toast("Balai Desa: pusat informasi dan pengumuman Sukamaju.")
-		_: _toast("Dekati bangunan atau tekan tombol aksi.")
-
-func _work() -> void:
-	_toast(career_system.work_shift()); _refresh()
-
-func _apply_job() -> void:
-	_toast("Buka menu KARIER untuk memilih pekerjaan.")
-
-func _buy_stock() -> void:
-	_toast(economy.buy_stock(state,"Air Mineral",3) + " " + economy.buy_stock(state,"Sayur",2))
-
-func _build_warung() -> void:
-	_toast(business.build_warung(state))
-
-func _run_business() -> void:
-	_toast(customer_system.get_report_text())
-
-func _buy_asset() -> void:
-	var msg := properties.buy_property(state,"shop_lot")
-	if msg.begins_with("Properti tidak") or msg.begins_with("Uang belum"): msg = properties.buy_vehicle(state,"bicycle")
-	_toast(msg)
-
-func _rest() -> void:
-	state.energy=100; state.hunger=mini(100,state.hunger+10); state.thirst=mini(100,state.thirst+10)
-	_toast("Beristirahat. Energi pulih.")
-	_refresh()
-
-func _save_local() -> void:
-	_toast("Progress lokal tersimpan." if state.save_local() else "Gagal menyimpan progress lokal.")
-
-func _save_cloud() -> void:
-	firebase.user_id = state.uid
-	firebase.id_token = state.id_token
-	firebase.save_player(state.to_dict())
-
-func _load_cloud() -> void:
-	firebase.user_id = state.uid
-	firebase.id_token = state.id_token
-	firebase.load_player()
-
-func _on_cloud_loaded(data: Dictionary) -> void:
-	if data.is_empty():
-		_toast("Belum ada cloud save untuk akun ini.")
+func interact() -> void:
+	if busy() or not route.is_empty():
 		return
-	state.from_dict(data)
-	state.save_local()
-	_refresh()
-	_toast("Progress cloud diterapkan ke permainan.")
+	if location == "Sawah":
+		var action := farm.next_action(_plot())
+		if action.is_empty() and state.job_id == "farmer":
+			open_page("job")
+		else:
+			report(farm.act(_plot(), action))
+		return
+	if location.is_empty():
+		_talk()
+		return
+	if KLMenuPanel.KEEPERS[location][0] != "":
+		state.record("talk_" + location)
+		quests.check()
+	open_page(location)
 
+func _talk() -> void:
+	var villager := view.nearest_villager(player_pos)
+	if villager.is_empty():
+		return
+	var who: String = villager.data.name
+	hud.toast("%s: “%s”" % [who, villager.data.lines.pick_random()])
+	KLSfx.play("tap")
+	var key := "talked_" + who
+	if int(state.world_flags.get(key, 0)) != state.day:
+		state.world_flags[key] = state.day
+		state.record("talk")
+		state.add_xp(5)
+		if state.stat("talk") % 3 == 0:
+			state.reputation += 1
+	_after_change()
 
-func _open_shop() -> void:
-	var options := ["nasi_goreng", "air_mineral", "roti", "benih_padi", "pupuk", "kayu"]
-	var popup := PopupMenu.new()
-	popup.name = "ShopPopup"
-	for id in options:
-		var item: Dictionary = KLShopSystem.GOODS[id]
-		popup.add_item("%s — Rp%s" % [item.name, str(item.price)], options.find(id))
-	popup.id_pressed.connect(func(index: int):
-		_toast(shop_system.buy(options[index]))
-	)
-	add_child(popup)
-	popup.position = Vector2i(30, 100)
-	popup.popup()
+func start_shift() -> String:
+	var problem := career.shift_problem()
+	if not problem.is_empty():
+		return problem
+	var job: Dictionary = KLCareerSystem.JOBS[state.job_id]
+	panel.close()
+	if job.kind == "route":
+		_start_route()
+		return "Antar paket ke lokasi yang ditunjuk panah!"
+	_play_timing(job.task, 4, func(score: float):
+		life.advance(180)
+		report(career.finish_shift(score)))
+	return ""
 
-func _show_quests() -> void:
-	var lines := ["MISI HARIAN"]
-	for q in quest_system.quests:
-		var status := "SELESAI" if q.done else "%d/%d" % [q.progress, q.target]
-		lines.append("%s — %s" % [q.title, status])
-	_toast("\n".join(lines))
+func _play_timing(title: String, rounds: int, done: Callable) -> void:
+	minigame = KLTimingGame.new()
+	_ui.add_child(minigame)
+	minigame.start(title, rounds)
+	minigame.finished.connect(func(score: float):
+		minigame = null
+		_update_pause()
+		done.call(score))
+	_update_pause()
+
+func _start_route() -> void:
+	var options := []
+	for place in KLMap.PLACES:
+		if not place in ["Agen Ekspedisi", "Embung", "Warungku", "Rumah"]:
+			options.append(place)
+	options.shuffle()
+	var stops := options.slice(0, 3)
+	var distance := 0.0
+	var from := player_pos
+	for stop in stops:
+		var to := KLMap.entrance(stop)
+		distance += absf(to.x - from.x) + absf(to.y - from.y)
+		from = to
+	route = {"stops": stops, "done": 0, "elapsed": 0.0, "par": distance / WALK_SPEED * 1.25 + 8.0}
+
+func _update_route(delta: float) -> void:
+	if not busy():
+		route.elapsed += delta
+	if location != route.stops[route.done]:
+		return
+	route.done += 1
+	if route.done < route.stops.size():
+		KLSfx.play("coin")
+		hud.toast("Paket %d diterima!" % route.done)
+		return
+	var score := clampf(route.par / maxf(1.0, route.elapsed), 0.2, 1.0)
+	route = {}
+	report(career.finish_shift(score))
+
+func start_fishing() -> String:
+	if state.item_count("Umpan") < 1:
+		return "!Umpan habis."
+	if state.energy < 6:
+		return "!Terlalu lelah untuk memancing."
+	panel.close()
+	state.add_item("Umpan", -1)
+	state.use_energy(6)
+	_play_timing("Tarik saat ikan menyambar!", 2, func(score: float):
+		life.advance(40)
+		var caught := 2 if score >= 0.99 else (1 if score >= 0.35 else 0)
+		if caught == 0:
+			report("!Ikannya lepas. Coba lagi!")
+			return
+		state.add_item("Ikan", caught)
+		state.record("fish", caught)
+		state.add_xp(8 * caught)
+		report("Dapat %d Ikan!" % caught))
+	return ""
+
+func give_infaq() -> String:
+	if state.cash < 10000:
+		return "!Uang tidak cukup."
+	state.cash -= 10000
+	state.reputation += 1
+	state.world_flags["infaq_day"] = state.day
+	return "Terima kasih, semoga berkah. Reputasi +1."
+
+func take_class() -> String:
+	if state.hour < 7 or state.hour >= 20:
+		return "!Kelas buka pukul 07.00–20.00."
+	if state.cash < 40000:
+		return "!Uang tidak cukup."
+	if state.energy < 10:
+		return "!Terlalu lelah untuk belajar."
+	state.cash -= 40000
+	state.use_energy(10)
+	state.world_flags["class_day"] = state.day
+	life.advance(120)
+	state.add_xp(45)
+	return "Kelas selesai. +45 XP!"
+
+func sleep_at_home() -> String:
+	panel.close()
+	_blink()
+	var message := life.sleep(housing.sleep_energy(), 10 + housing.comfort() * 3)
+	save()
+	if not state.uid.is_empty():
+		firebase.save_player(state.to_dict(), true)
+	return message
+
+func nap_at_home() -> String:
+	life.advance(60)
+	state.energy = mini(100, state.energy + housing.nap_energy())
+	return "Istirahat sebentar. Energi %d%%." % state.energy
+
+func take_ojek(place: String) -> String:
+	var problem := transport.pay_fare()
+	if not problem.is_empty():
+		return problem
+	_teleport(place)
+	life.advance(5)
+	panel.close()
+	return "Tiba di %s." % place
+
+func _teleport(place: String) -> void:
+	player_pos = KLMap.entrance(place)
+	view.place_player(player_pos, Vector2.ZERO, true)
+	_blink()
+
+func cycle_vehicle() -> String:
+	var options: Array = [""] + state.vehicles
+	return transport.ride(options[(options.find(transport.active()) + 1) % options.size()])
+
+func build_here(id: String) -> String:
+	# Di belakang pemain (menjauhi kamera) agar tidak menutupi pandangan.
+	var half: float = KLConstructionSystem.RECIPES[id].size
+	var result := construction.build(id, player_pos + Vector2(-1, -1).normalized() * (half + 0.9))
+	if not result.begins_with("!"):
+		panel.close()
+	return result
+
+func _on_new_day() -> void:
+	bank.on_new_day()
+	construction.on_new_day()
+	quests.on_new_day()
+	var raining := randf() < 0.25
+	state.world_flags["raining"] = raining
+	if raining:
+		farm.on_rain()
+		hud.toast("Hujan turun. Sawah tersiram sendiri!")
+	_after_change()
+
+func _on_fainted() -> void:
+	route = {}
+	panel.close()
+	_teleport("Rumah")
+	KLSfx.play("error")
+
+func _blink() -> void:
+	_fade.color.a = 1.0
+	create_tween().tween_property(_fade, "color:a", 0.0, 0.7)
+
+# --- Simpan & keluar -----------------------------------------------------------
+
+func apply_settings() -> void:
+	KLSettings.apply(get_viewport())
+	KLSettings.save_all()
+
+func save() -> bool:
+	_autosave = 0.0
+	return state.save_local()
+
+func save_now() -> String:
+	return "Permainan tersimpan." if save() else "!Gagal menyimpan. Periksa ruang penyimpanan."
+
+func save_cloud() -> String:
+	save()
+	firebase.save_player(state.to_dict())
+	return ""
+
+func exit_to_menu() -> void:
+	save()
+	exit_requested.emit()
+
+func _notification(what: int) -> void:
+	if what in [NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT] and state != null and life != null:
+		save()
