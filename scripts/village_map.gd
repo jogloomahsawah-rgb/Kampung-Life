@@ -3,6 +3,7 @@ class_name KLMap
 
 # Data ruang satu wilayah (desa + sungai + kota). Bawaan: Desa Sukamaju dan Kota Sukaraja.
 # Wilayah lain dimuat use(id) dari data/kota/<id>.json, hanya satu yang aktif pada satu waktu.
+# Jalan dan sungai kota-kota itu mengikuti peta nyata (lihat tools/rancang_kota.py).
 # Semua Vector2 di sini = (x, z) dunia dalam meter. Sudut 0 derajat = menghadap selatan (+z).
 const LIMIT := Vector2(126.0, 74.0)
 const AREA := Vector2(288, 192) # luas tanah yang digambar
@@ -85,6 +86,9 @@ static var COURT: Dictionary = _COURT
 static var PARK: Dictionary = _PARK
 static var PADDIES: Array = _PADDIES
 static var FIELD_ROW := Vector2(-108.5, 6.5) # petak pertama sawah pemain
+static var GATE := 118.0 # letak gapura desa di sepanjang jalan raya
+static var NAMES := {} # nama asli tempat di kota nyata, misalnya "Masjid": "Masjid Agung Serang"
+static var BUSY := [] # jalan kota yang dilalui kendaraan, selain jalan raya dan jalan utama
 static var _baked := {} # kapling, tiang, dan pohon yang sudah dihitung alat panggang
 
 static var ignore_baked := false # alat panggang dan tes menghitung ulang dari nol
@@ -92,6 +96,7 @@ static var _ready := false
 static var _detours := {}
 static var _paths: Array[PackedVector2Array] = []
 static var _river := PackedVector2Array()
+static var _rail := PackedVector2Array() # rel layang; kosong bila kotanya tidak punya
 static var _segments := {}
 static var _boxes: Array[Dictionary] = []
 static var _box_cells := {}
@@ -111,6 +116,7 @@ static func use(id: String) -> void:
 	_ready = false
 	_paths.clear()
 	_river = PackedVector2Array()
+	_rail = PackedVector2Array()
 	_segments.clear()
 	_boxes.clear()
 	_box_cells.clear()
@@ -129,6 +135,9 @@ static func use(id: String) -> void:
 	PARK = _PARK
 	PADDIES = _PADDIES
 	FIELD_ROW = Vector2(-108.5, 6.5)
+	GATE = 118.0
+	NAMES = {}
+	BUSY = []
 	_baked = {}
 	if id != KLKota.AWAL:
 		_load_layout(id)
@@ -138,9 +147,8 @@ static func _load_layout(id: String) -> void:
 	CITY_X = d.batas
 	CITY_SIDE = d.sisi
 	ROADS = []
-	for i in d.jalan.size():
-		var road: Dictionary = d.jalan[i]
-		ROADS.append({"name": KLKota.street_name(id, i), "role": road.peran, "w": road.w, "side": road.side, "kind": road.kind, "pts": road.pts.map(_v2)})
+	for road in d.jalan:
+		ROADS.append({"name": road.nama, "w": road.w, "side": road.side, "kind": road.kind, "pts": road.pts.map(_v2)})
 	RIVER = d.sungai.map(_v2)
 	PLACES = {}
 	for place in _PLACES: # urutan dan ikon tetap sama di semua wilayah
@@ -152,6 +160,11 @@ static func _load_layout(id: String) -> void:
 	PARK = _box(d.taman)
 	PADDIES = d.sawah.map(_box)
 	FIELD_ROW = _v2(d.petak)
+	GATE = d.gapura
+	NAMES = d.nama
+	BUSY = d.ramai.map(func(i: float) -> int: return int(i))
+	if not d.rel.is_empty():
+		_rail = _smooth(d.rel.map(_v2))
 
 static func _v2(p: Array) -> Vector2:
 	return Vector2(p[0], p[1])
@@ -178,6 +191,8 @@ static func prepare() -> void:
 		for n in path.size() - 1:
 			_store(path[n], path[n + 1], i)
 	_river = _smooth(RIVER)
+	if city_id == KLKota.AWAL: # di atas median Jalan Merdeka
+		_rail = _paths[1]
 	for place in PLACES:
 		if place != "Embung":
 			_add_box(PLACES[place], place)
@@ -279,7 +294,7 @@ static func _build_poles() -> void:
 	# Tiang listrik di satu sisi jalan; lampu jalan menempel di tiang yang sama.
 	for i in ROADS.size():
 		var road: Dictionary = ROADS[i]
-		if road.w < 3.2 or road.get("role", road.name) in ["jembatan", "Jembatan Kali"]:
+		if road.w < 3.2 or road.name == "Jembatan Kali":
 			continue
 		var side: float = 1.0 if i % 2 == 0 else -1.0
 		var travelled := 8.0
@@ -305,7 +320,7 @@ static func _build_lots() -> void:
 	rng.seed = 62
 	for i in ROADS.size():
 		var road: Dictionary = ROADS[i]
-		if road.get("role", road.name) in ["jembatan", "Jembatan Kali"]:
+		if road.name == "Jembatan Kali":
 			continue
 		var path := _paths[i]
 		for side in [1.0, -1.0]:
@@ -374,7 +389,7 @@ static func _lot_free(lot: Dictionary, road: int) -> bool:
 			var p: Vector2 = lot.at + right * lot.size.x * (float(x) / steps.x - 0.5) + forward * lot.size.y * (float(y) / steps.y - 0.5)
 			if road_distance(p) < (0.05 if lot.city else 1.2) or river_distance(p) < RIVER_HALF + 2.0 or box_distance(p) < (0.02 if lot.kind != "house" else (0.9 if lot.city else 1.6)):
 				return false
-			if in_yard(p, 1.2) or not _far_from_doors(p, 3.4):
+			if in_yard(p, 1.2) or under_rail(p, 5.2) or not _far_from_doors(p, 3.4):
 				return false
 			for pole in _poles:
 				if pole.at.distance_squared_to(p) < 0.8:
@@ -416,7 +431,7 @@ static func _build_trees() -> void:
 static func _try_tree(p: Vector2, room: float) -> void:
 	if absf(p.x) > AREA.x * 0.5 - 3 or absf(p.y) > AREA.y * 0.5 - 3:
 		return
-	if road_distance(p) < 0.4 or river_distance(p) < RIVER_HALF + 1.6 or box_distance(p) < room * 0.55 or not _far_from_doors(p, 2.9):
+	if under_rail(p, 6.2) or road_distance(p) < 0.4 or river_distance(p) < RIVER_HALF + 1.6 or box_distance(p) < room * 0.55 or not _far_from_doors(p, 2.9):
 		return
 	for q in _trees:
 		if p.distance_squared_to(q) < room * room * 2.6:
@@ -488,6 +503,18 @@ static func paths() -> Array[PackedVector2Array]:
 static func river_path() -> PackedVector2Array:
 	prepare()
 	return _river
+
+static func rail() -> PackedVector2Array:
+	prepare()
+	return _rail
+
+# Di Sukaraja relnya ada di median jalan, jadi tidak perlu diperiksa.
+static func under_rail(p: Vector2, gap: float) -> bool:
+	if city_id != KLKota.AWAL:
+		for i in _rail.size() - 1:
+			if p.distance_to(Geometry2D.get_closest_point_to_segment(p, _rail[i], _rail[i + 1])) < gap:
+				return true
+	return false
 
 static func lots() -> Array[Dictionary]:
 	prepare()
@@ -574,20 +601,6 @@ static func street(p: Vector2) -> String:
 
 # --- Tempat ----------------------------------------------------------------------
 
-## Letak gapura desa di sepanjang jalan raya.
-static func gate() -> float:
-	if city_id == KLKota.AWAL:
-		return 118.0
-	var path := paths()[0]
-	var length := _length(path)
-	var s := 6.0
-	while s < length - 6.0:
-		var here: Vector2 = _along(path, s)[0]
-		if absf(inland(here) + 8.0) < 1.0 and _off_others(here, 5.0, 0) and river_distance(here) > RIVER_HALF + 4.0:
-			return s
-		s += 0.5
-	return length * 0.5
-
 ## Baliho: letak, arah, papan depan, papan belakang.
 static func billboards() -> Array:
 	if city_id == KLKota.AWAL:
@@ -606,7 +619,7 @@ static func billboards() -> Array:
 				var p: Vector2 = here[0] + here[1].orthogonal() * side * (ROADS[r].w * 0.5 + ROADS[r].side + 3.6)
 				if absf(p.x) > LIMIT.x - 4.0 or absf(p.y) > LIMIT.y - 4.0 or box_distance(p) < 3.6 or road_distance(p) < 3.0 or water_distance(p) < 3.6 or not _far_from_doors(p, 5.0):
 					continue
-				if in_yard(p, 2.0) or found.any(func(f: Array) -> bool: return f[0].distance_to(p) < 38.0):
+				if in_yard(p, 2.0) or under_rail(p, 8.0) or found.any(func(f: Array) -> bool: return f[0].distance_to(p) < 38.0):
 					continue
 				found.append([p, rad_to_deg(atan2(here[1].x, here[1].y)) - side * 18.0, faces[found.size()][0], faces[found.size()][1]])
 				break

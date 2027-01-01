@@ -656,6 +656,8 @@ func _travel() -> void:
 	var map := KLMiniMap.new()
 	map.game = game
 	_list.add_child(map)
+	if KLMap.city_id != KLKota.AWAL:
+		_list.add_child(KLUi.label(KLKota.SUMBER, 12, KLUi.MUTED, true))
 	_row("java", "Merantau ke kota lain", "Kamu di %s. Ada %d kota lain di Pulau Jawa." % [KLKota.title(KLMap.city_id), KLKota.DATA.size() - 1], [["Lihat", func(): open("java")]])
 	_section("Ketuk peta atau tekan Tuju untuk dipandu berlian kuning.")
 	if game.waypoint.is_finite():
@@ -805,6 +807,7 @@ func _settings() -> void:
 	if not game.state.uid.is_empty():
 		_row("t_cloud", "Hapus data cloud", "Hanya save Kampung Life. Akun login dan save di perangkat tetap ada." if not _confirm_delete else "Yakin? Save di cloud tidak bisa dikembalikan.",
 			[["Hapus" if not _confirm_delete else "Ya, hapus", _delete_cloud]])
+	_row("travel", "Sumber peta", KLKota.SUMBER + ". Jalan, nama jalan, dan sungai mengikuti peta nyata yang diperkecil; sisi desa dan isi bangunannya rekaan.", [["Lisensi", func(): OS.shell_open(KLSettings.MAP_URL)]])
 	_row("🏠", "Kampung Life %s" % ProjectSettings.get_setting("application/config/version"), "Dibuat dengan Godot Engine. Huruf: Plus Jakarta Sans dan Noto Color Emoji (SIL OFL). Tubuh karakter: MakeHuman (CC0).")
 
 func _delete_cloud() -> void:

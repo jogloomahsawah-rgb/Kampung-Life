@@ -245,7 +245,6 @@ func _fit_action() -> void:
 	action_button.offset_bottom = bottom
 
 func set_place(district: String, street: String) -> void:
-	street = KLKota.localize(street)
 	if _district.text != district or _street.text != street:
 		_district.text = district
 		_street.text = street

@@ -15,7 +15,7 @@ const PEOPLE := [
 	{"name": "Pak Haji", "job": "Pengurus masjid", "home": 1, "work": "Masjid", "fun": "Balai Desa", "shirt": "#f0eee2", "pants": "#6b6f5a", "female": false, "hat": false, "lines": ["Rezeki dicari, hati juga dijaga.", "Istirahat sebentar di masjid, pikiran jadi tenang."]}
 ]
 const SPEED := 1.5
-# [jalan, jenis, posisi mulai 0..1, arah]
+# [jalan, jenis, posisi mulai 0..1, arah]; nomor jalan 2 ke atas milik Sukaraja, kota lain memakai KLMap.BUSY
 const TRAFFIC := [[0, "car", 0.35, 1], [0, "motorcycle", 0.55, -1], [0, "angkot", 0.75, -1], [1, "car", 0.2, 1], [1, "bus", 0.75, -1], [1, "motorcycle", 0.45, 1], [1, "car", 0.5, -1],
 	[11, "motorcycle", 0.4, 1], [11, "angkot", 0.7, -1], [12, "car", 0.3, 1], [13, "motorcycle", 0.6, -1], [2, "motorcycle", 0.6, 1], [2, "pickup", 0.3, -1], [16, "car", 0.5, 1]]
 const PACE := {"car": 7.0, "angkot": 6.0, "bus": 6.0, "pickup": 6.0, "motorcycle": 7.5, "bicycle": 3.6}
@@ -64,8 +64,11 @@ func _add_car(i: int) -> void:
 	var node := KLCharacter.new().build(KLVillageBuilder.PAINTS[(i * 3) % 8], Color("#39424d"), false, false, {"top": 1})
 	add_child(node)
 	node.ride(t[1], KLVillageBuilder.PAINTS[(i * 5 + 1) % 8] if t[1] != "bus" else Color("#d9d6cc"))
-	var path := KLMap.paths()[t[0]]
-	_cars.append({"node": node, "path": path, "length": KLMap._length(path), "s": KLMap._length(path) * float(t[2]), "way": float(t[3]), "kind": t[1], "road": t[0], "speed": 0.0})
+	var road: int = t[0]
+	if road > 1 and not KLMap.BUSY.is_empty():
+		road = KLMap.BUSY[[11, 12, 13, 2, 16].find(road)]
+	var path := KLMap.paths()[road]
+	_cars.append({"node": node, "path": path, "length": KLMap._length(path), "s": KLMap._length(path) * float(t[2]), "way": float(t[3]), "kind": t[1], "road": road, "speed": 0.0})
 
 func _add_walker(i: int, rng: RandomNumberGenerator) -> void:
 	var female := i % 3 == 0
@@ -215,7 +218,7 @@ func _drive(car: Dictionary, delta: float) -> void:
 	var here: Array = KLMap._along(car.path, car.s)
 	var heading: Vector2 = here[1] * car.way
 	var half: float = KLMap.ROADS[car.road].w * 0.5
-	var lane := (4.0 if car.road == 1 else half * 0.46) + (0.9 if car.kind == "motorcycle" else 0.0)
+	var lane := (4.0 if half > 7.5 else half * 0.46) + (0.9 if car.kind == "motorcycle" else 0.0)
 	var at: Vector2 = here[0] - heading.orthogonal() * lane
 	var goal: float = PACE[car.kind]
 	if player.is_finite():
@@ -263,13 +266,15 @@ func _stroll(walker: Dictionary, delta: float) -> void:
 	actor.rotation.y = lerp_angle(actor.rotation.y, atan2(way.x, way.y), 0.1)
 
 func _run_train(delta: float) -> void:
-	var path := KLMap.paths()[1]
+	var path := KLMap.rail()
+	if path.is_empty():
+		return
 	var length := KLMap._length(path)
 	_train_at = fmod(_train_at + delta * 13.0, length + 260.0)
 	for i in _train.get_child_count():
 		var coach: Node3D = _train.get_child(i)
 		var s := _train_at - i * 13.8
-		coach.visible = s > 26.0 and s < length
+		coach.visible = s > (26.0 if KLMap.city_id == KLKota.AWAL else 7.0) and s < length
 		if coach.visible:
 			var here: Array = KLMap._along(path, s)
 			coach.position = Vector3(here[0].x, 0, here[0].y) + Vector3(here[1].y, 0, -here[1].x) * -2.0

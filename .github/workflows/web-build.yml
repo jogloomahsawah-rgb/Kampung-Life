@@ -65,7 +65,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        bagian: [menu, sukaraja, bandung, jakarta, yogyakarta]
+        bagian: [menu, sukaraja, serang, jakarta, bandung, cirebon, semarang, yogyakarta, solo, surabaya, malang, banyuwangi]
     steps:
       - name: Checkout
         uses: actions/checkout@v4

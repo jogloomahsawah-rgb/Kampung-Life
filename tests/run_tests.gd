@@ -260,15 +260,50 @@ func _test_ground() -> void:
 func _test_city(id: String) -> void:
 	KLMap.use(id)
 	KLMap.prepare()
+	if id != KLKota.AWAL:
+		_test_real(id)
 	check(KLMap.city_id == id and FileAccess.file_exists("res://data/kota/%s.kota" % id), "kota sudah dipanggang")
 	_test_baked(id)
 	_test_ground()
 	_test_map()
 	_test_villagers()
 	check(KLMap.billboards().size() >= 3, "ada baliho (%d)" % KLMap.billboards().size())
-	var gate: Vector2 = KLMap._along(KLMap.paths()[0], KLMap.gate())[0]
+	var gate: Vector2 = KLMap._along(KLMap.paths()[0], KLMap.GATE)[0]
 	check(KLMap._off_others(gate, 4.0, 0) and KLMap.river_distance(gate) > KLMap.RIVER_HALF + 3.0, "gapura tidak di persimpangan atau jembatan")
 	KLMap.use(KLKota.AWAL)
+
+# Kota nyata: nama jalan dan tempat dari peta, rel hanya di Jakarta dan tidak menembus bangunan.
+func _test_real(id: String) -> void:
+	for road in KLMap.ROADS:
+		check(road.name.begins_with("Jalan ") or road.name.begins_with("Gang "), "nama jalan %s" % road.name)
+	check(KLMap.BUSY.size() == 5 and KLMap.BUSY.all(func(r): return r > 1 and r < KLMap.ROADS.size()), "lalu lintas di lima jalan lain")
+	check(KLMap.rail().is_empty() == (id != "jakarta"), "rel layang hanya di Jakarta")
+	for box in KLMap.solids():
+		for corner in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+			check(not KLMap.under_rail(KLMap.from_local(box, box.size * 0.5 * corner), 4.3), "bangunan %s di bawah rel" % box.at)
+	for key in KLMap.NAMES:
+		var name: String = KLMap.NAMES[key]
+		check(KLKota.place(key) == name and KLKota.localize("Ke %s." % key) == "Ke %s." % name, "nama asli %s" % name)
+		check(KLKota.localize(KLKota.localize(key)) == name, "nama %s tidak berganda" % name)
+	_test_moved()
+
+# Simpanan dari peta rekaan versi lama: bangunan pemain tetap ada semuanya dan pindah bila tempatnya terpakai.
+func _test_moved() -> void:
+	var s := KLGameState.new()
+	s.world_flags["constructions"] = []
+	for i in 18:
+		s.world_flags["constructions"].append({"recipe": KLConstructionSystem.RECIPES.keys()[i % 6], "wx": KLMap.CITY_X - KLMap.CITY_SIDE * (12.0 + i % 6 * 14.0), "wz": -40.0 + i / 6 * 30.0, "yaw": 90.0})
+	s.world_flags["map"] = 4
+	var c := KLConstructionSystem.new()
+	c.setup(s)
+	check(c.built().size() == 18, "semua bangunan lama tetap ada")
+	for one in c.built():
+		check(KLMap.is_buildable(Vector2(one.wx, one.wz), KLConstructionSystem.RECIPES[one.recipe].size), "%s di lahan kosong" % one.recipe)
+	var before := str(c.built())
+	c.setup(s)
+	check(str(c.built()) == before, "pemindahan hanya sekali")
+	c.free()
+	s.free()
 
 # Hasil panggang harus sama dengan hitungan dari tata letak; kalau tidak, panggang ulang.
 func _test_baked(id: String) -> void:

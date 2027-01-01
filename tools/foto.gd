@@ -77,10 +77,26 @@ func _run() -> void:
 	var g = app.game
 	g.life.running = false
 	await _shot(id + "-awal")
-	for spot in [["jalan", 1, 40.0], ["gapura", 0, KLMap.gate() - 16.0 * KLMap.CITY_SIDE]]:
+	for spot in [["jalan", 1, 40.0], ["gapura", 0, KLMap.GATE - 16.0]]:
 		var here: Array = KLMap._along(KLMap.paths()[spot[1]], spot[2])
-		await _look(here[0], here[0] + here[1] * 5.0 * KLMap.CITY_SIDE)
+		await _look(here[0], here[0] + here[1] * 5.0)
 		await _shot("%s-%s" % [id, spot[0]])
+	for place in ["Alun-alun", "Masjid", "Pasar Desa"]:
+		var data: Dictionary = KLMap.PLACES[place]
+		var at: Vector2 = data.at + KLMap.facing(data.yaw) * (data.size.y * 0.5 + (11.0 if place != "Alun-alun" else KLMap.PARK.size.y * 0.4))
+		await _look(at, data.at)
+		await _shot("%s-%s" % [id, place.to_lower().replace(" ", "-")])
+	if not id in ["sukaraja", "bandung"]: # tampilan menu sama di semua kota
+		g.open_page("travel")
+		await _frames(4)
+		await _shot(id + "-peta")
+		if id == "jakarta":
+			g.panel.close()
+			var rail := KLMap.rail()
+			await _look(rail[rail.size() / 2] + Vector2(-16, 0), rail[rail.size() / 2] + Vector2(0, -14))
+			await _shot(id + "-rel")
+		quit()
+		return
 	await _look(KLMap.entrance("Sawah"), KLMap.plot_center(0))
 	await _shot(id + "-sawah")
 	g.open_page("phone")

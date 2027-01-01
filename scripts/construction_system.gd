@@ -12,7 +12,6 @@ const RECIPES := {
 const RENT := {"pondok": 30000, "toko": 60000}
 const REPUTATION := {"pagar": 1, "gazebo": 3}
 const BASE_LIMIT := 3
-const MAP := 4 # versi peta; naikkan bila tata letak dunia berubah
 const LAND := {
 	"small_land": {"name": "Tanah Kecil", "price": 1500000, "slots": 4},
 	"medium_land": {"name": "Tanah Sedang", "price": 5000000, "slots": 8},
@@ -33,14 +32,21 @@ func setup(s: KLGameState) -> void:
 		if building is Dictionary and RECIPES.has(building.get("recipe", "")) and building.has("wx"):
 			kept.append(building)
 	state.world_flags["constructions"] = kept
-	if int(state.world_flags.get("map", 0)) < MAP and not kept.is_empty():
-		_relocate(kept)
-	state.world_flags["map"] = MAP
+	_relocate(kept)
 
-# Peta berganti: bangunan lama dipindah ke rumput kosong terdekat di sekitar desa, tidak ada yang hilang.
+# Peta bisa berganti di versi baru: bangunan yang tempatnya sudah terpakai dipindah ke rumput kosong terdekat
+# di sekitar desa. Yang masih pas tidak disentuh, dan tidak ada yang hilang.
 func _relocate(buildings: Array) -> void:
 	var placed := []
+	var moving := []
 	for building in buildings:
+		var half := float(RECIPES[building.recipe].size)
+		var at := Vector2(building.wx, building.wz)
+		if KLMap.is_buildable(at, half) and placed.all(func(o): return maxf(absf(o[0].x - at.x), absf(o[0].y - at.y)) > (half + o[1]) * 0.95):
+			placed.append([at, half])
+		else:
+			moving.append(building)
+	for building in moving:
 		var half := float(RECIPES[building.recipe].size)
 		var found := false
 		for i in 4000:

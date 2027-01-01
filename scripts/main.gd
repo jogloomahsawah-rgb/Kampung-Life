@@ -181,7 +181,7 @@ func _process(delta: float) -> void:
 	_update_guide()
 	var tracker := _tracker()
 	hud.refresh(state, farm.is_raining(), tracker[0], tracker[1], tracker[2])
-	hud.set_place(KLMap.district(player_pos), room.place if is_instance_valid(room) else KLMap.street(player_pos))
+	hud.set_place(KLMap.district(player_pos), KLKota.localize(room.place) if is_instance_valid(room) else KLMap.street(player_pos))
 
 # Turunkan grafis satu tingkat bila permainan tersendat beberapa detik berturut-turut.
 func _watch_speed(delta: float) -> void:

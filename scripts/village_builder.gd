@@ -223,13 +223,16 @@ static func _bridges(k: KLMeshKit) -> void:
 			s += 1.0
 	k.origin = Vector3.ZERO
 
-# Rel layang di atas median Jalan Merdeka.
+# Rel layang: di atas median Jalan Merdeka di Sukaraja, mengikuti jalur aslinya di Jakarta.
 static func _viaduct(k: KLMeshKit) -> void:
-	var path := KLMap.paths()[1]
+	var path := KLMap.rail()
+	if path.is_empty():
+		return
 	var length := KLMap._length(path)
 	var gray := Color("#a9a8a2")
-	var s := 20.0
-	var n := 0
+	var median := 1 if KLMap.city_id == KLKota.AWAL else -1
+	var s := 20.0 if median == 1 else 0.0
+	var since := 8.0
 	while s < length:
 		var here: Array = KLMap._along(path, s)
 		k.place(here[0], rad_to_deg(atan2(here[1].x, here[1].y)))
@@ -239,12 +242,13 @@ static func _viaduct(k: KLMeshKit) -> void:
 			k.box(Vector3(side * 4.2, 9.7, 0), Vector3(0.2, 1.1, 4.12), gray.lightened(0.15), Vector3.ZERO, "concrete")
 			for x in [1.3, 2.7]:
 				k.box(Vector3(side * x, 9.25, 0), Vector3(0.1, 0.16, 4.12), Color("#6a5f58"))
-		if n % 5 == 2 and KLMap._off_others(here[0], 1.8, 1):
+		if since >= 16.0 and KLMap._off_others(here[0], 1.8, median) and KLMap.river_distance(here[0]) > KLMap.RIVER_HALF + 1.5:
+			since = 0.0
 			k.pole(Vector3(0, 4.0, 0), 0.85, 8.0, gray, Vector3.ZERO, "concrete")
 			k.box(Vector3(0, 7.7, 0), Vector3(5.6, 0.7, 1.7), gray, Vector3.ZERO, "concrete")
 			k.box(Vector3(0, 0.7, 0), Vector3(1.9, 0.9, 1.9), Color("#d9a92c"), Vector3.ZERO, "concrete")
 		s += 4.0
-		n += 1
+		since += 4.0
 	k.origin = Vector3.ZERO
 
 # --- Bagian bangunan ---------------------------------------------------------------
@@ -910,7 +914,7 @@ static func _billboards(k: KLMeshKit) -> void:
 		k.sign(Vector3(0, 6.2, 0.13), Vector2(6.9, 3.45), board_cell(spot[2]), Color.WHITE, "neon")
 		k.frame = k.frame * Transform3D(Basis(Vector3.UP, PI), Vector3.ZERO)
 		k.sign(Vector3(0, 6.2, 0.13), Vector2(6.9, 3.45), board_cell(spot[3]), Color.WHITE, "neon")
-	var gate: Array = KLMap._along(KLMap.paths()[0], KLMap.gate())
+	var gate: Array = KLMap._along(KLMap.paths()[0], KLMap.GATE)
 	k.place(gate[0], rad_to_deg(atan2(gate[1].x, gate[1].y)))
 	for x in [-4.6, 4.6]:
 		k.box(Vector3(x, 2.6, 0), Vector3(1.0, 5.2, 1.0), Color("#c2603e"), Vector3.ZERO, "wall")

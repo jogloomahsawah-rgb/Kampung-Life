@@ -390,7 +390,7 @@ func _build_signs() -> void:
 		_sign("%s %s" % [data.icon, KLKota.place(place)], door - KLMap.facing(data.yaw) * 0.6, 3.1)
 	_sign("🌾 Sawah", KLMap.plot_center(2), 1.9)
 	# Tulisan gapura batas desa, terbaca dari dua arah.
-	var gate: Array = KLMap._along(KLMap.paths()[0], KLMap.gate())
+	var gate: Array = KLMap._along(KLMap.paths()[0], KLMap.GATE)
 	for side in [-1.0, 1.0]:
 		var text := Label3D.new()
 		text.text = "SELAMAT JALAN" if side > 0.0 else KLKota.village_title(KLMap.city_id)

@@ -2,6 +2,7 @@ extends RefCounted
 class_name KLSettings
 
 const PATH := "user://settings.cfg"
+const MAP_URL := "https://www.openstreetmap.org/copyright"
 const PRIVACY_URL := "https://jogloomahsawah-rgb.github.io/Kampung-Life/privasi.html"
 const QUALITY := ["Hemat", "Sedang", "Tinggi"]
 
