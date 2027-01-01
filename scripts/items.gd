@@ -22,8 +22,28 @@ const DATA := {
 	"Umpan": {"icon": "🪱", "buy": 2000, "sell": 0, "type": "farm"},
 	"Kayu": {"icon": "🪵", "buy": 12000, "sell": 0, "type": "material"},
 	"Batu": {"icon": "🪨", "buy": 8000, "sell": 0, "type": "material"},
-	"Semen": {"icon": "🧱", "buy": 15000, "sell": 0, "type": "material"}
+	"Semen": {"icon": "🧱", "buy": 15000, "sell": 0, "type": "material"},
+	# Makanan khas tiap kota, hanya dijual di Warung Makan kotanya.
+	"Sate Bandeng": {"icon": "🐟", "buy": 20000, "sell": 0, "type": "food", "restore": 50},
+	"Soto Betawi": {"icon": "🍲", "buy": 22000, "sell": 0, "type": "food", "restore": 50},
+	"Batagor": {"icon": "🍜", "buy": 15000, "sell": 0, "type": "food", "restore": 40},
+	"Nasi Jamblang": {"icon": "🍛", "buy": 14000, "sell": 0, "type": "food", "restore": 45},
+	"Tempe Mendoan": {"icon": "🍞", "buy": 8000, "sell": 0, "type": "food", "restore": 25},
+	"Lumpia Semarang": {"icon": "🍞", "buy": 15000, "sell": 0, "type": "food", "restore": 40},
+	"Gudeg": {"icon": "🍛", "buy": 15000, "sell": 0, "type": "food", "restore": 45},
+	"Nasi Liwet": {"icon": "🍚", "buy": 13000, "sell": 0, "type": "food", "restore": 45},
+	"Rawon": {"icon": "🍲", "buy": 20000, "sell": 0, "type": "food", "restore": 50},
+	"Bakso Malang": {"icon": "🍜", "buy": 14000, "sell": 0, "type": "food", "restore": 40},
+	"Sego Tempong": {"icon": "🍛", "buy": 13000, "sell": 0, "type": "food", "restore": 45}
 }
 
 static func icon(item: String) -> String:
 	return str(DATA.get(item, {}).get("icon", "📦"))
+
+# Harga mengikuti kota. Barang yang bisa dibeli laku sama di semua kota, supaya bolak-balik antar kota tidak jadi mesin uang.
+static func buy_price(item: String) -> int:
+	return KLKota.cost(int(DATA.get(item, {}).get("buy", 0)))
+
+static func sell_price(item: String) -> int:
+	var data: Dictionary = DATA.get(item, {})
+	return KLKota.cost(int(data.get("sell", 0)), 0.0 if int(data.get("buy", 0)) > 0 else 0.3)

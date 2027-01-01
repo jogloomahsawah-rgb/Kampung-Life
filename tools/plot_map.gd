@@ -23,7 +23,7 @@ func _row(y: int, width: int, k: int) -> PackedColorArray:
 	var row := PackedColorArray()
 	for x in width:
 		var p := Vector2(x + 0.5, y + 0.5) / k - KLMap.AREA * 0.5
-		var c := Color("#7da65a") if p.x < KLMap.CITY_X else Color("#a9a894")
+		var c := Color("#7da65a") if not KLMap.in_city(p) else Color("#a9a894")
 		if KLMap.in_yard(p): c = Color("#a8c860")
 		if KLMap.water_distance(p) < 0: c = Color("#4d9db4")
 		var d := KLMap.road_distance(p)

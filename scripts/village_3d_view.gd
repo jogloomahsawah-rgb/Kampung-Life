@@ -50,22 +50,93 @@ var _mirror_camera: Camera3D
 var _night := 0.0
 var _quality := 1
 
+# Dunia dibuat sepotong demi sepotong supaya menu langsung tampil dan layar tidak macet.
+signal finished
+static var sliced := true # tes mematikannya supaya dunia langsung jadi
+var built := false
+var rush := false # pemain sudah menunggu: kerjakan lebih banyak tiap gambar
+var _steps: Array[Callable] = []
+var _step := 0
+var _map_a: Image
+var _map_b: Image
+var _signs_on := true
+
 func _ready() -> void:
-	_build_ground()
+	_steps = plan()
+	if not sliced:
+		while not built:
+			_advance_build(1000000)
+
+## Urutan pembuatan dunia. Langkah yang mengembalikan true dipanggil lagi.
+func plan() -> Array[Callable]:
 	var kit := KLMeshKit.new()
-	KLVillageBuilder.build_static(kit)
-	kit.commit(self, SEE)
-	_build_wires()
-	_build_signs()
-	_build_grass()
-	_build_rice()
-	_build_light()
-	_build_mirror()
-	_fireflies = _motes(26, 0.03, Color(1.0, 0.92, 0.45), 3.5)
-	_build_people()
-	_build_markers()
+	var list: Array[Callable] = [KLMap.prepare, KLMeshKit.load_layer, _prepare_city, _build_ground]
+	for cx in range(-4, 4):
+		for cz in range(-3, 3):
+			list.append(_ground_chunk.bind(cx, cz))
+	list.append(_ground_far)
+	list.append(func() -> void: _insert(KLVillageBuilder.steps(kit)))
+	list.append(func() -> bool: return kit.commit_some(self, SEE))
+	list.append(_build_wires)
+	list.append(_build_signs)
+	list.append(func() -> void: _insert(_grass_steps()))
+	list.append(func() -> void: _insert(_rice_steps()))
+	list.append(_build_light)
+	list.append(_build_mirror)
+	list.append(func() -> void: _fireflies = _motes(26, 0.03, Color(1.0, 0.92, 0.45), 3.5))
+	list.append(_build_keepers)
+	list.append(func() -> void: _insert(people.steps()))
+	list.append(_build_markers)
+	list.append(func() -> void:
+		_apply_daylight(9.0, false)
+		apply_quality(KLSettings.quality))
+	list.append(refresh_world)
+	return list
+
+func _insert(more: Array[Callable]) -> void:
+	for i in more.size():
+		_steps.insert(_step + 1 + i, more[i])
+
+func progress() -> float:
+	return 1.0 if built else clampf(float(_step) / maxf(_steps.size(), 260.0), 0.0, 1.0)
+
+func _advance_build(budget: int) -> void:
+	var from := Time.get_ticks_msec()
+	while _step < _steps.size():
+		var again: Variant = _steps[_step].call()
+		if not (again is bool and again):
+			_step += 1
+		if Time.get_ticks_msec() - from >= budget:
+			break
+	if _step >= _steps.size():
+		built = true
+		_steps.clear()
+		finished.emit()
+
+func _prepare_city() -> void:
+	KLMeshKit.set_city(KLMap.signs())
+
+## Kembali menjadi latar menu tanpa membangun ulang dunia.
+func to_menu() -> void:
+	menu_mode = true
+	state = null
+	farm = null
+	indoors = false
+	running = false
+	guide_target = Vector2.INF
+	if not built:
+		return
+	for node in _dynamic.values():
+		node.queue_free()
+	_dynamic.clear()
+	_signatures.clear()
+	if is_instance_valid(avatar):
+		avatar.queue_free()
+	avatar = null
+	_beacon.hide()
+	for villager in people.list:
+		villager["sign"] = ""
 	_apply_daylight(9.0, false)
-	apply_quality(KLSettings.quality)
 	refresh_world()
 
 # --- Tanah dan air -----------------------------------------------------------------
@@ -73,39 +144,47 @@ func _ready() -> void:
 func _build_ground() -> void:
 	_ground = ShaderMaterial.new()
 	_ground.shader = load("res://shaders/ground.gdshader")
-	for entry in [["map_a", "ground/tanah_a"], ["map_b", "ground/tanah_b"], ["noise_map", "world/noise"], ["tex_asphalt", "world/asphalt"], ["tex_paving", "world/paving"], ["tex_grass", "world/grass"], ["tex_soil", "world/soil"]]:
+	_ground.set_shader_parameter("map_a", KLMap.ground("a"))
+	_ground.set_shader_parameter("map_b", KLMap.ground("b"))
+	_ground.set_shader_parameter("city_x", KLMap.CITY_X)
+	_ground.set_shader_parameter("city_side", KLMap.CITY_SIDE)
+	for entry in [["noise_map", "world/noise"], ["tex_asphalt", "world/asphalt"], ["tex_paving", "world/paving"], ["tex_grass", "world/grass"], ["tex_soil", "world/soil"]]:
 		_ground.set_shader_parameter(entry[0], load("res://assets/%s.png" % entry[1]))
 	_water = ShaderMaterial.new()
 	_water.shader = load("res://shaders/water.gdshader")
 	_water.set_shader_parameter("noise_map", load("res://assets/world/noise.png"))
-	_water.set_shader_parameter("map_a", load("res://assets/ground/tanah_a.png"))
-	var map: Image = (load("res://assets/ground/tanah_a.png") as Texture2D).get_image()
+	_water.set_shader_parameter("map_a", KLMap.ground("a"))
+	_map_a = KLMap.ground("a").get_image()
+	_map_b = KLMap.ground("b").get_image()
+
+func _ground_chunk(cx: int, cz: int) -> void:
+	var map := _map_a
 	var chunk := 48
-	for cx in range(-4, 4):
-		for cz in range(-3, 3):
-			var land := SurfaceTool.new()
-			land.begin(Mesh.PRIMITIVE_TRIANGLES)
-			var pool := SurfaceTool.new()
-			pool.begin(Mesh.PRIMITIVE_TRIANGLES)
-			var has_water := false
-			for tx in 6:
-				for tz in 6:
-					var corner := Vector2(cx * chunk + tx * 8, cz * chunk + tz * 8)
-					var wet := false
-					for x in range(-1, 6):
-						for z in range(-1, 6):
-							wet = wet or _water_at(map, corner + Vector2(x, z) * 2.0) < 1.2
-					if not wet:
-						_tile(land, corner, 8.0, map, false)
-						continue
-					has_water = true
-					_tile(pool, corner, 8.0, map, true)
-					for x in 8:
-						for z in 8:
-							_tile(land, corner + Vector2(x, z), 1.0, map, false)
-			_add_ground(land, _ground)
-			if has_water:
-				_add_ground(pool, _water)
+	var land := SurfaceTool.new()
+	land.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var pool := SurfaceTool.new()
+	pool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var has_water := false
+	for tx in 6:
+		for tz in 6:
+			var corner := Vector2(cx * chunk + tx * 8, cz * chunk + tz * 8)
+			var wet := false
+			for x in range(-1, 6):
+				for z in range(-1, 6):
+					wet = wet or _water_at(map, corner + Vector2(x, z) * 2.0) < 1.2
+			if not wet:
+				_tile(land, corner, 8.0, map, false)
+				continue
+			has_water = true
+			_tile(pool, corner, 8.0, map, true)
+			for x in 8:
+				for z in 8:
+					_tile(land, corner + Vector2(x, z), 1.0, map, false)
+	_add_ground(land, _ground)
+	if has_water:
+		_add_ground(pool, _water)
+
+func _ground_far() -> void:
 	# Tanah jauh di luar peta, sampai tertutup kabut.
 	var far := SurfaceTool.new()
 	far.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -153,7 +232,7 @@ func _build_wires() -> void:
 	add_child(node)
 
 # Rumpun rumput tiga dimensi, hanya di dekat pemain yang terlihat (dipotong per sel).
-func _build_grass() -> void:
+func _grass_steps() -> Array[Callable]:
 	var blade := SurfaceTool.new()
 	blade.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in 9:
@@ -166,25 +245,30 @@ func _build_grass() -> void:
 	var mesh := blade.commit()
 	var material := ShaderMaterial.new()
 	material.shader = load("res://shaders/grass.gdshader")
-	var a: Image = (load("res://assets/ground/tanah_a.png") as Texture2D).get_image()
-	var b: Image = (load("res://assets/ground/tanah_b.png") as Texture2D).get_image()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 5
+	var list: Array[Callable] = []
 	for cx in range(-6, 5):
 		for cz in range(-4, 4):
-			var spots: Array[Transform3D] = []
-			for i in 620:
-				var p := Vector2(cx + rng.randf(), cz + rng.randf()) * 24.0
-				var uv := (p / KLMap.AREA + Vector2(0.5, 0.5)) * Vector2(a.get_size())
-				if uv.x < 0 or uv.y < 0 or uv.x >= a.get_width() or uv.y >= a.get_height():
-					continue
-				var m := a.get_pixel(int(uv.x), int(uv.y))
-				var n := b.get_pixel(int(uv.x), int(uv.y))
-				if minf(m.r, minf(m.g, m.a)) > 0.56 and m.b > 0.64 and n.r > 0.53 and n.g > 0.56 and n.b > 0.6:
-					spots.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.7, 1.9)), Vector3(p.x, 0, p.y)))
-			if spots.is_empty():
-				continue
-			_scatter(mesh, material, spots, func(): return Color("#66803a").lerp(Color("#9fa855"), rng.randf()), 44.0, _grass)
+			list.append(_grass_cell.bind(cx, cz, mesh, material, rng))
+	return list
+
+func _grass_cell(cx: int, cz: int, mesh: Mesh, material: Material, rng: RandomNumberGenerator) -> void:
+	var a := _map_a
+	var b := _map_b
+	var spots: Array[Transform3D] = []
+	for i in 620:
+		var p := Vector2(cx + rng.randf(), cz + rng.randf()) * 24.0
+		var uv := (p / KLMap.AREA + Vector2(0.5, 0.5)) * Vector2(a.get_size())
+		if uv.x < 0 or uv.y < 0 or uv.x >= a.get_width() or uv.y >= a.get_height():
+			continue
+		var m := a.get_pixel(int(uv.x), int(uv.y))
+		var n := b.get_pixel(int(uv.x), int(uv.y))
+		if minf(m.r, minf(m.g, m.a)) > 0.56 and m.b > 0.64 and n.r > 0.53 and n.g > 0.56 and n.b > 0.6:
+			spots.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.7, 1.9)), Vector3(p.x, 0, p.y)))
+	if spots.is_empty():
+		return
+	_scatter(mesh, material, spots, func(): return Color("#66803a").lerp(Color("#9fa855"), rng.randf()), 44.0, _grass)
 
 func _scatter(mesh: Mesh, material: Material, spots: Array[Transform3D], color: Callable, fade: float, list: Array[MultiMesh]) -> MultiMeshInstance3D:
 	var multi := MultiMesh.new()
@@ -211,7 +295,7 @@ func _scatter(mesh: Mesh, material: Material, spots: Array[Transform3D], color: 
 	return node
 
 # Padi di sawah hias: hijau muda, sebagian mulai menguning.
-func _build_rice() -> void:
+func _rice_steps() -> Array[Callable]:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 12
 	var kit := KLMeshKit.new()
@@ -221,20 +305,25 @@ func _build_rice() -> void:
 	kit.commit(holder)
 	var mesh: Mesh = (holder.get_child(0) as MeshInstance3D).mesh
 	holder.free()
-	var unused: Array[MultiMesh] = []
+	var list: Array[Callable] = []
 	for f in KLMap.PADDIES.size():
-		var field: Dictionary = KLMap.PADDIES[f]
-		var spots: Array[Transform3D] = []
-		var x: float = -field.size.x * 0.5 + 0.5
-		while x < field.size.x * 0.5 - 0.3:
-			var z: float = -field.size.y * 0.5 + 0.5
-			while z < field.size.y * 0.5 - 0.3:
-				var p := KLMap.from_local(field, Vector2(x + rng.randf_range(-0.08, 0.08), z + rng.randf_range(-0.08, 0.08)))
-				spots.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.85, 1.2)), Vector3(p.x, 0, p.y)))
-				z += 0.62
-			x += 0.62
-		var tint := Color("#d6ea98").lerp(Color("#f6e08a"), [0.0, 0.7, 0.15, 0.4][f % 4])
-		_rice.append(_scatter(mesh, KLMeshKit.leaf_material(), spots, func(): return tint * rng.randf_range(0.85, 1.1), 110.0, unused))
+		list.append(_rice_field.bind(f, mesh, rng))
+	return list
+
+func _rice_field(f: int, mesh: Mesh, rng: RandomNumberGenerator) -> void:
+	var field: Dictionary = KLMap.PADDIES[f]
+	var spots: Array[Transform3D] = []
+	var x: float = -field.size.x * 0.5 + 0.5
+	while x < field.size.x * 0.5 - 0.3:
+		var z: float = -field.size.y * 0.5 + 0.5
+		while z < field.size.y * 0.5 - 0.3:
+			var p := KLMap.from_local(field, Vector2(x + rng.randf_range(-0.08, 0.08), z + rng.randf_range(-0.08, 0.08)))
+			spots.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.85, 1.2)), Vector3(p.x, 0, p.y)))
+			z += 0.62
+		x += 0.62
+	var tint := Color("#d6ea98").lerp(Color("#f6e08a"), [0.0, 0.7, 0.15, 0.4][f % 4])
+	var unused: Array[MultiMesh] = []
+	_rice.append(_scatter(mesh, KLMeshKit.leaf_material(), spots, func(): return tint * rng.randf_range(0.85, 1.1), 110.0, unused))
 
 func apply_quality(quality: int) -> void:
 	_quality = quality
@@ -298,13 +387,13 @@ func _build_signs() -> void:
 	for place in KLMap.PLACES:
 		var data: Dictionary = KLMap.PLACES[place]
 		var door := KLMap.entrance(place)
-		_sign("%s %s" % [data.icon, place], door - KLMap.facing(data.yaw) * 0.6, 3.1)
+		_sign("%s %s" % [data.icon, KLKota.place(place)], door - KLMap.facing(data.yaw) * 0.6, 3.1)
 	_sign("🌾 Sawah", KLMap.plot_center(2), 1.9)
 	# Tulisan gapura batas desa, terbaca dari dua arah.
-	var gate: Array = KLMap._along(KLMap.paths()[0], KLVillageBuilder.GATE)
+	var gate: Array = KLMap._along(KLMap.paths()[0], KLMap.gate())
 	for side in [-1.0, 1.0]:
 		var text := Label3D.new()
-		text.text = "SELAMAT JALAN" if side > 0.0 else "DESA SUKAMAJU"
+		text.text = "SELAMAT JALAN" if side > 0.0 else KLKota.village_title(KLMap.city_id)
 		text.font = KLUi.title_font()
 		text.font_size = 72
 		text.pixel_size = 0.0098
@@ -312,17 +401,20 @@ func _build_signs() -> void:
 		text.outline_size = 0
 		text.double_sided = false
 		text.visibility_range_end = 90.0
+		text.pixel_size *= minf(1.0, 15.0 / text.text.length())
 		text.position = Vector3(gate[0].x + gate[1].x * 0.25 * side, 5.6, gate[0].y + gate[1].y * 0.25 * side)
 		text.rotation.y = atan2(gate[1].x * side, gate[1].y * side)
 		add_child(text)
 
 func show_signs(on: bool) -> void:
+	_signs_on = on
 	get_tree().set_group("signs", "visible", on)
 
 func _sign(text: String, at: Vector2, height: float) -> void:
 	var label := Label3D.new()
 	label.text = text
 	label.add_to_group("signs")
+	label.visible = _signs_on
 	label.font = KLUi.font()
 	label.font_size = 44
 	label.pixel_size = 0.0042
@@ -370,6 +462,12 @@ func _build_light() -> void:
 	_dome.shader = load("res://shaders/sky.gdshader")
 	_dome.set_shader_parameter("noise_map", load("res://assets/world/noise.png"))
 	_dome.render_priority = -100
+	var scene: Dictionary = {"gunung": [1.3, 0.9, 0.0], "laut": [0.8, 1.0, 1.0], "gedung": [0.7, 1.7, 0.0]}
+	var far: Array = scene.get(KLKota.data().alam, [1.0, 1.0, 0.0])
+	_dome.set_shader_parameter("side", KLMap.CITY_SIDE)
+	_dome.set_shader_parameter("peaks", far[0])
+	_dome.set_shader_parameter("towers", far[1])
+	_dome.set_shader_parameter("sea", far[2])
 	var sphere := SphereMesh.new()
 	sphere.radius = 400.0
 	sphere.height = 800.0
@@ -411,7 +509,7 @@ func _build_light() -> void:
 	_rain.visible = false
 	add_child(_rain)
 
-func _build_people() -> void:
+func _build_keepers() -> void:
 	for place in KEEPERS:
 		if KLInterior.enterable(place):
 			continue # penjaganya ada di dalam
@@ -423,6 +521,7 @@ func _build_people() -> void:
 		keeper.position = Vector3(at.x, KLMap.height(at), at.y)
 		keeper.rotation.y = deg_to_rad(data.yaw) - 0.4
 	people = KLVillagers.new()
+	people.lazy = true
 	add_child(people)
 
 # Penanda tujuan: berlian kuning melayang dengan jarak di bawahnya.
@@ -628,6 +727,9 @@ func _rebuild(key: String, signature: Variant, at: Variant, draw: Callable) -> v
 # --- Per frame -------------------------------------------------------------
 
 func _process(delta: float) -> void:
+	if not built:
+		_advance_build(50 if rush else 14)
+		return
 	_time += delta
 	people.advance(delta, state.hour + state.minute / 60.0 if state != null and not menu_mode else 9.0, Vector2.INF if menu_mode or indoors else player_pos)
 	if menu_mode:
@@ -766,7 +868,7 @@ func _apply_daylight(time: float, raining: bool) -> void:
 	_ground.set_shader_parameter("rain", dull)
 	_water.set_shader_parameter("sky_color", horizon.lerp(top, 0.35))
 	_fireflies.position = player_pos_3d()
-	_fireflies.visible = _night > 0.6 and not raining and not indoors and player_pos.x < KLMap.CITY_X
+	_fireflies.visible = _night > 0.6 and not raining and not indoors and not KLMap.in_city(player_pos)
 	if _rain.emitting != raining:
 		_rain.emitting = raining
 		_rain.visible = raining

@@ -8,6 +8,11 @@ uniform vec3 sun_color : source_color = vec3(1.0, 0.93, 0.8);
 uniform vec3 sun_dir = vec3(0.4, 0.7, 0.5);
 uniform float night = 0.0;
 uniform float cloudy = 0.0;
+// Kaki langit tiap kota: sisi kota (1 timur, -1 barat), tinggi gunung, tinggi gedung, laut di utara.
+uniform float side = 1.0;
+uniform float peaks = 1.0;
+uniform float towers = 1.0;
+uniform float sea = 0.0;
 varying vec3 dir;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
 void vertex() { dir = VERTEX; }
@@ -30,14 +35,17 @@ void fragment() {
 	col += star * 0.8;
 	float angle = atan(d.x, -d.z); // 0 utara, + timur
 	float ridge = texture(noise_map, vec2(angle * 0.21, 0.13)).g * 0.10 + texture(noise_map, vec2(angle * 0.9, 0.5)).g * 0.025;
-	float cone = 0.235 - abs(angle + 1.15) * 0.42; // gunung
-	cone = max(cone, 0.15 - abs(angle + 1.75) * 0.40);
+	float turn = angle * side;
+	float cone = 0.235 * peaks - abs(turn + 1.15) * 0.42; // gunung
+	cone = max(cone, 0.15 * peaks - abs(turn + 1.75) * 0.40);
 	float hill = max(ridge - 0.02, cone + (texture(noise_map, vec2(angle * 2.5, 0.8)).g - 0.5) * 0.02);
-	vec3 far = mix(horizon, vec3(0.20, 0.31, 0.38) * mix(1.0, 0.06, night), 0.62);
+	float coast = sea * smoothstep(1.25, 0.95, abs(angle));
+	hill = mix(hill, 0.012, coast);
+	vec3 far = mix(horizon, mix(vec3(0.20, 0.31, 0.38), vec3(0.10, 0.34, 0.48), coast) * mix(1.0, 0.06, night), 0.62 + coast * 0.3);
 	col = mix(col, mix(horizon, far, smoothstep(-0.02, 0.12, d.y)), smoothstep(0.004, -0.004, d.y - hill));
 	// Siluet gedung di arah timur.
 	float block = floor(angle * 42.0);
-	float tall = (0.03 + hash(vec2(block, 3.0)) * 0.10 + step(0.86, hash(vec2(block, 9.0))) * 0.07) * smoothstep(0.35, 0.9, angle) * smoothstep(3.1, 2.4, angle);
+	float tall = (0.03 + hash(vec2(block, 3.0)) * 0.10 + step(0.86, hash(vec2(block, 9.0))) * 0.07) * towers * smoothstep(0.35, 0.9, turn) * smoothstep(3.1, 2.4, turn);
 	float inside = smoothstep(0.002, -0.002, d.y - tall);
 	vec3 tower = mix(horizon, vec3(0.32, 0.38, 0.44) * mix(1.0, 0.08, night), 0.40);
 	vec2 cell = vec2(floor(angle * 336.0), floor(d.y * 230.0));

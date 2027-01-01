@@ -5,6 +5,15 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      foto:
+        description: Hanya ambil foto layar
+        type: boolean
+        default: false
+      mesin:
+        description: Hanya membuat ulang mesin web ramping (tools/mesin)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -12,16 +21,215 @@ permissions:
   id-token: write
 
 concurrency:
-  group: pages-${{ github.ref }}
+  group: pages-${{ github.ref }}${{ inputs.foto && '-foto' || '' }}${{ inputs.mesin && '-mesin' || '' }}
   cancel-in-progress: true
 
 jobs:
-  build:
-    name: Export Godot Web
+  # Data tiap kota dihitung di sini, sekali untuk semua pekerjaan lain; disimpan selama tata letak tidak berubah.
+  panggang:
+    name: Panggang kota
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - id: simpanan
+        uses: actions/cache@v4
+        with:
+          path: data/kota/*.kota
+          key: kota-${{ hashFiles('data/kota/*.json', 'scripts/village_map.gd', 'scripts/farm_system.gd', 'tools/panggang_kota.gd', 'tools/art/papan/*.png') }}
+      - name: Setup Godot
+        if: steps.simpanan.outputs.cache-hit != 'true'
+        uses: solarlabyrinth/action-setup-godot@v3
+        with:
+          version: 4.7.2-stable
+          export-templates: false
+      - name: Panggang
+        if: steps.simpanan.outputs.cache-hit != 'true'
+        run: |
+          godot --headless --path . --import 2>&1 | tee import.log
+          ! grep -E "SCRIPT ERROR|Parse Error|Failed to load" import.log
+          bash tools/panggang.sh
+      - name: Upload kota
+        uses: actions/upload-artifact@v4
+        with:
+          name: kota
+          path: data/kota/*.kota
+
+  # Dua paruh tes berjalan bersamaan dengan ekspor; rilis menunggu semuanya.
+  # Foto layar lewat penggambar perangkat lunak, hanya saat diminta.
+  foto:
+    name: Foto ${{ matrix.bagian }}
+    if: ${{ inputs.foto }}
+    needs: panggang
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        bagian: [menu, sukaraja, bandung, jakarta, yogyakarta]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Ambil data kota
+        uses: actions/download-artifact@v4
+        with:
+          name: kota
+          path: data/kota
+      - name: Setup Godot
+        uses: solarlabyrinth/action-setup-godot@v3
+        with:
+          version: 4.7.2-stable
+          export-templates: false
+      - name: Foto
+        run: |
+          sudo apt-get install -y -qq xvfb libgl1-mesa-dri libegl1 >/dev/null
+          godot --headless --path . --import >/dev/null 2>&1
+          timeout 600 xvfb-run -a -s "-screen 0 1280x1100x24" godot --path . --rendering-driver opengl3 --audio-driver Dummy -s res://tools/foto.gd -- ${{ matrix.bagian }} cetak 2>&1
+
+  # Mesin Godot ramping. Hasilnya disimpan di tools/mesin, jadi pekerjaan ini hanya perlu saat versi Godot atau kelas yang dipakai berubah.
+  mesin:
+    name: Mesin ${{ matrix.platform }}
+    if: ${{ inputs.mesin }}
+    needs: panggang
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [web, linuxbsd]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Ambil data kota
+        uses: actions/download-artifact@v4
+        with:
+          name: kota
+          path: data/kota
+      - name: Setup Godot
+        uses: solarlabyrinth/action-setup-godot@v3
+        with:
+          version: 4.7.2-stable
+          export-templates: false
+      - name: Profil
+        run: |
+          godot --headless --path . --import >/dev/null 2>&1
+          godot --headless --path . -s res://tools/mesin/profil.gd -- /tmp/profil.json 2>&1 | grep -E "PROFIL|ERROR"
+      - name: Sumber Godot
+        uses: actions/checkout@v4
+        with:
+          repository: godotengine/godot
+          ref: 4.7.2-stable
+          path: build/godot
+      - name: Emscripten
+        if: matrix.platform == 'web'
+        uses: emscripten-core/setup-emsdk@v16
+        with:
+          version: 4.0.11
+          no-cache: true
+      - name: Bangun
+        run: |
+          pip install --quiet scons
+          bash tools/mesin/buat.sh ${{ matrix.platform }} build/godot /tmp/profil.json > /tmp/bangun.log 2>&1 || { grep -E "rror" /tmp/bangun.log | head -40; tail -30 /tmp/bangun.log; exit 1; }
+          tail -12 /tmp/bangun.log
+      - name: Tes di mesin ramping
+        if: matrix.platform == 'linuxbsd'
+        run: |
+          touch build/.gdignore
+          mesin=$PWD/build/godot/bin/godot.linuxbsd.template_release.x86_64
+          tes() { timeout 900 $mesin --headless --path . --fixed-fps 60 -s res://tests/run_tests.gd -- $1 > /tmp/$1.log 2>&1; }
+          tes main & main=$!; tes peta & peta=$!
+          gagal=0; wait $main || gagal=1; wait $peta || gagal=1
+          grep -hE "GAGAL|ERROR|pemeriksaan" /tmp/main.log /tmp/peta.log | head -40
+          exit $gagal
+      - name: Foto di mesin ramping
+        if: matrix.platform == 'linuxbsd'
+        run: |
+          sudo apt-get install -y -qq xvfb libgl1-mesa-dri libegl1 >/dev/null
+          timeout 300 xvfb-run -a -s "-screen 0 1280x1100x24" $PWD/build/godot/bin/godot.linuxbsd.template_release.x86_64 --path . --rendering-driver opengl3 --audio-driver Dummy -s res://tools/foto.gd -- jakarta cetak 2>&1
+      - name: Simpan
+        if: matrix.platform == 'web'
+        run: |
+          cp build/godot/bin/godot.web.template_release.wasm32.nothreads.zip tools/mesin/web.zip
+          unzip -l tools/mesin/web.zip; unzip -p tools/mesin/web.zip godot.wasm | gzip -9 | wc -c
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f tools/mesin/web.zip
+          git commit -m "Mesin web ramping dari Godot 4.7.2"
+          git pull --rebase origin ${{ github.ref_name }} && git push origin HEAD:${{ github.ref_name }}
+
+  tes:
+    name: Tes ${{ matrix.bagian }}
+    strategy:
+      fail-fast: false
+      matrix:
+        bagian: [peta, main, kota serang jakarta bandung, kota cirebon semarang yogyakarta, kota solo surabaya, kota malang banyuwangi]
+    if: ${{ !inputs.foto && !inputs.mesin }}
+    needs: panggang
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Ambil data kota
+        uses: actions/download-artifact@v4
+        with:
+          name: kota
+          path: data/kota
+      - name: Setup Godot
+        uses: solarlabyrinth/action-setup-godot@v3
+        with:
+          version: 4.7.2-stable
+          export-templates: false
+      # Error GDScript tidak mengubah kode keluar Godot, jadi log diperiksa sendiri.
+      - name: Import project
+        run: |
+          godot --headless --path . --import 2>&1 | tee import.log
+          ! grep -E "SCRIPT ERROR|Parse Error|Failed to load" import.log
+      - name: Run tests
+        run: |
+          godot --headless --path . --fixed-fps 60 --script res://tests/run_tests.gd -- ${{ matrix.bagian }} 2>&1 | tee test.log
+          grep -q "SEMUA TES LULUS" test.log
+          ! grep -E "SCRIPT ERROR|Parse Error" test.log
+
+  ukur:
+    name: Ukur pembukaan pertama
+    if: ${{ !inputs.foto && !inputs.mesin }}
+    needs: panggang
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Ambil data kota
+        uses: actions/download-artifact@v4
+        with:
+          name: kota
+          path: data/kota
+      - name: Setup Godot
+        uses: solarlabyrinth/action-setup-godot@v3
+        with:
+          version: 4.7.2-stable
+          export-templates: false
+      # Error GDScript tidak mengubah kode keluar Godot, jadi log diperiksa sendiri.
+      - name: Import project
+        run: |
+          godot --headless --path . --import 2>&1 | tee import.log
+          ! grep -E "SCRIPT ERROR|Parse Error|Failed to load" import.log
+      - name: Lama membuat dunia
+        run: |
+          for i in sukaraja bandung; do godot --headless --path . --script res://tools/ukur_muat.gd -- $i 2>&1 | grep -E "UKUR|ERROR" || true; done
+
+  build:
+    name: Export Godot Web
+    if: ${{ !inputs.foto && !inputs.mesin }}
+    needs: panggang
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Ambil data kota
+        uses: actions/download-artifact@v4
+        with:
+          name: kota
+          path: data/kota
       - name: Setup Godot
         uses: solarlabyrinth/action-setup-godot@v3
         with:
@@ -32,13 +240,11 @@ jobs:
         run: |
           godot --headless --path . --import 2>&1 | tee import.log
           ! grep -E "SCRIPT ERROR|Parse Error|Failed to load" import.log
-      - name: Run tests
-        run: |
-          godot --headless --path . --fixed-fps 60 --script res://tests/run_tests.gd 2>&1 | tee test.log
-          grep -q "SEMUA TES LULUS" test.log
-          ! grep -E "SCRIPT ERROR|Parse Error" test.log
       - name: Export Web
-        run: bash tools/build_web.sh
+        run: |
+          bash tools/build_web.sh
+          for f in build/web/index.{wasm,pck,js}; do echo "UKUR $(basename $f) $(stat -c %s $f) byte, gzip $(gzip -9c $f | wc -c)"; done
+          ls -lS .godot/imported data/kota/*.kota | awk '$5 > 30000 {print "UKUR isi", $5, $9}' | head -50
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
@@ -47,10 +253,17 @@ jobs:
   # APK uji coba; terpisah supaya tidak menahan rilis web.
   android:
     name: Export Android APK
+    if: ${{ !inputs.foto && !inputs.mesin }}
+    needs: panggang
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Ambil data kota
+        uses: actions/download-artifact@v4
+        with:
+          name: kota
+          path: data/kota
       - name: Setup Godot
         uses: solarlabyrinth/action-setup-godot@v3
         with:
@@ -69,7 +282,7 @@ jobs:
   deploy:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     name: Deploy to GitHub Pages
-    needs: build
+    needs: [build, tes]
     runs-on: ubuntu-latest
     environment:
       name: github-pages

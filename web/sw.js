@@ -6,7 +6,9 @@ const FILES = ['index.html', 'index.js', 'index.wasm', 'index.pck', 'index.icon.
 
 self.addEventListener('install', (event) => {
 	self.skipWaiting();
-	event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(FILES)));
+	event.waitUntil(caches.open(CACHE).then((cache) => Promise.allSettled(FILES.map((file) =>
+		// Berkas besar baru saja diunduh oleh halaman; ambil dari simpanan browser, jangan mengunduh dua kali.
+		fetch(new Request(file, { cache: 'force-cache' })).then((response) => response.ok && cache.put(new URL(file, self.registration.scope).href, response))))));
 });
 
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
@@ -21,7 +23,10 @@ self.addEventListener('fetch', (event) => {
 		const cache = await caches.open(CACHE);
 		try {
 			const response = await fetch(url.href, { cache: 'no-cache' });
-			if (response.ok) {
+			// Berkas yang tidak berubah tidak ditulis ulang, supaya pembukaan berikutnya ringan.
+			const saved = await cache.match(key);
+			const tag = response.headers.get('etag');
+			if (response.ok && !(saved && tag && saved.headers.get('etag') === tag)) {
 				event.waitUntil(cache.put(key, response.clone()));
 			}
 			return response;

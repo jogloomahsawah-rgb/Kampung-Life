@@ -31,23 +31,38 @@ var _batches := {}
 func place(at: Vector2, yaw := 0.0, y := 0.0) -> void:
 	frame = Transform3D(Basis(Vector3.UP, deg_to_rad(yaw)), Vector3(at.x, y, at.y))
 
+static var _images: Array[Image] = []
+
+## Memuat satu lapis tekstur; true berarti masih ada sisanya.
+static func load_layer() -> bool:
+	if _world != null:
+		return false
+	if _images.size() < LAYERS.size():
+		var image := (load("res://assets/world/%s.png" % LAYERS[_images.size()]) as Texture2D).get_image()
+		if image.is_compressed():
+			image.decompress()
+		image.convert(Image.FORMAT_RGBA8)
+		image.generate_mipmaps()
+		_images.append(image)
+		return true
+	var layers := Texture2DArray.new()
+	layers.create_from_images(_images)
+	_images.clear()
+	_world = ShaderMaterial.new()
+	_world.shader = load("res://shaders/world.gdshader")
+	_world.set_shader_parameter("layers", layers)
+	_world.set_shader_parameter("atlas", load("res://assets/world/papan.png"))
+	return false
+
 static func world_material() -> ShaderMaterial:
-	if _world == null:
-		var images: Array[Image] = []
-		for layer in LAYERS:
-			var image := (load("res://assets/world/%s.png" % layer) as Texture2D).get_image()
-			if image.is_compressed():
-				image.decompress()
-			image.convert(Image.FORMAT_RGBA8)
-			image.generate_mipmaps()
-			images.append(image)
-		var layers := Texture2DArray.new()
-		layers.create_from_images(images)
-		_world = ShaderMaterial.new()
-		_world.shader = load("res://shaders/world.gdshader")
-		_world.set_shader_parameter("layers", layers)
-		_world.set_shader_parameter("atlas", load("res://assets/world/papan.png"))
+	while load_layer():
+		pass
 	return _world
+
+## Papan nama kota yang sedang ditempati; null memakai papan Sukaraja.
+static func set_city(signs: Texture2D) -> void:
+	world_material().set_shader_parameter("city_signs", signs)
+	world_material().set_shader_parameter("city_on", signs != null)
 
 static func leaf_material() -> ShaderMaterial:
 	if _leaves == null:
@@ -242,24 +257,32 @@ func model(name: String, at: Vector3, yaw: float, paint: Color, size := 1.0) -> 
 
 # fade > 0: sel yang lebih jauh dari itu tidak digambar (hilang di balik kabut).
 func commit(parent: Node3D, fade := 0.0) -> void:
-	for key in _batches:
-		var batch: Dictionary = _batches[key]
-		var arrays := []
-		arrays.resize(Mesh.ARRAY_MAX)
-		arrays[Mesh.ARRAY_VERTEX] = batch.v
-		arrays[Mesh.ARRAY_NORMAL] = batch.n
-		arrays[Mesh.ARRAY_COLOR] = batch.c
-		arrays[Mesh.ARRAY_TEX_UV] = batch.u
-		arrays[Mesh.ARRAY_TEX_UV2] = batch.w
-		arrays[Mesh.ARRAY_INDEX] = batch.i
-		var mesh := ArrayMesh.new()
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-		var node := MeshInstance3D.new()
-		node.mesh = mesh
-		node.material_override = world_material() if batch.group == "world" else leaf_material()
-		if batch.group == "leaf":
-			node.add_to_group("leaves")
-		if fade > 0.0:
-			node.visibility_range_end = fade
-		parent.add_child(node)
-	_batches.clear()
+	while commit_some(parent, fade):
+		pass
+
+## Membuat satu mesh dari antrean; true berarti masih ada sisanya.
+func commit_some(parent: Node3D, fade := 0.0) -> bool:
+	if _batches.is_empty():
+		return false
+	var key: Variant = _batches.keys()[0]
+	var batch: Dictionary = _batches[key]
+	_batches.erase(key)
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = batch.v
+	arrays[Mesh.ARRAY_NORMAL] = batch.n
+	arrays[Mesh.ARRAY_COLOR] = batch.c
+	arrays[Mesh.ARRAY_TEX_UV] = batch.u
+	arrays[Mesh.ARRAY_TEX_UV2] = batch.w
+	arrays[Mesh.ARRAY_INDEX] = batch.i
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var node := MeshInstance3D.new()
+	node.mesh = mesh
+	node.material_override = world_material() if batch.group == "world" else leaf_material()
+	if batch.group == "leaf":
+		node.add_to_group("leaves")
+	if fade > 0.0:
+		node.visibility_range_end = fade
+	parent.add_child(node)
+	return not _batches.is_empty()

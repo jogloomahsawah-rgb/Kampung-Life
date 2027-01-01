@@ -30,5 +30,6 @@ lights_and_shadows/directional_shadow/soft_shadow_filter_quality=3
 lights_and_shadows/directional_shadow/soft_shadow_filter_quality.mobile=2
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
+textures/webp_compression/compression_method=6
 textures/vram_compression/import_etc2_astc=true
 environment/defaults/default_clear_color=Color(0.518, 0.69, 0.353, 1)

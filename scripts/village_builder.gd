@@ -8,7 +8,6 @@ const TILE := Color("#b5583c")
 const GLASS := Color("#8fb3bc")
 const STONE := Color("#b9b2a3")
 const STEEL := Color("#8b9196")
-const GATE := 118.0 # letak gapura di sepanjang jalan raya
 const LEAF: Array[Color] = [Color("#c9d9a8"), Color("#e2ebc0"), Color("#b4cf98")]
 const ROOFS: Array[Color] = [Color("#b5583c"), Color("#9c4a34"), Color("#8a5a44"), Color("#c06a48"), Color("#7a4a40")]
 const WALLS: Array[Color] = [Color("#efe6d2"), Color("#dfe8d6"), Color("#f2d9a8"), Color("#cfe0e2"), Color("#ecc9b2"), Color("#f4f1e8"), Color("#d8d2b8"), Color("#bcd6c6")]
@@ -37,113 +36,133 @@ static func _light(k: KLMeshKit, at: Vector3, color := Color("#ffc98a")) -> void
 	lights.append({"at": k.frame * at, "color": color})
 
 static func build_static(k: KLMeshKit) -> void:
+	for step in steps(k):
+		step.call()
+
+## Pekerjaan membangun kota dipotong kecil-kecil supaya layar tetap bergerak. Panggil sesudah KLMap.prepare().
+static func steps(k: KLMeshKit) -> Array[Callable]:
 	lights.clear()
 	wires.clear()
-	_streets(k)
-	_bridges(k)
-	_viaduct(k)
+	var list: Array[Callable] = []
+	for r in KLMap.ROADS.size():
+		list.append(_street.bind(k, r))
+	list.append_array([_crossings.bind(k), _bridges.bind(k), _viaduct.bind(k)])
 	for place in KLMap.PLACES:
-		var data: Dictionary = KLMap.PLACES[place]
-		k.place(data.at, data.yaw)
-		match place:
-			"Warung Makan": _food_stall(k)
-			"Pasar Desa": _market(k)
-			"Balai Desa": _hall(k)
-			"Bengkel": _workshop(k)
-			"Agen Ekspedisi": _courier(k)
-			"Penggilingan": _mill(k)
-			"Kandang": _barn(k)
-			"Masjid": _mosque(k)
-			"Sekolah": _school(k)
-			"Embung": _pond(k)
-			"Mal Sukaraja": _mall(k)
-			"Alun-alun": _square(k)
-	for i in KLMap.HOMES.size():
-		var home: Dictionary = KLMap.HOMES[i]
-		k.place(home.at, home.yaw)
-		village_house(k, home.size, i * 3 + 1)
-	for lot in KLMap.lots():
+		list.append(_place.bind(k, place))
+	list.append(func() -> void:
+		for i in KLMap.HOMES.size():
+			var home: Dictionary = KLMap.HOMES[i]
+			k.place(home.at, home.yaw)
+			village_house(k, home.size, i * 3 + 1))
+	for from in range(0, KLMap.lots().size(), 10):
+		list.append(_lots.bind(k, from, from + 10))
+	list.append(func() -> void:
+		k.place(KLMap.FIELD.at, KLMap.FIELD.yaw)
+		_football(k)
+		k.place(KLMap.COURT.at, KLMap.COURT.yaw)
+		_volley(k))
+	list.append_array([_paddies.bind(k), _poles.bind(k), _street_life.bind(k), _billboards.bind(k)])
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 21
+	for from in range(0, KLMap.trees().size(), 10):
+		list.append(_trees.bind(k, rng, from, from + 10))
+	for from in range(0, 420, 105):
+		list.append(_bushes.bind(k, rng, from, from + 105))
+	list.append(_riverside.bind(k, rng))
+	list.append(func() -> void: k.origin = Vector3.ZERO)
+	return list
+
+static func _place(k: KLMeshKit, place: String) -> void:
+	var data: Dictionary = KLMap.PLACES[place]
+	k.place(data.at, data.yaw)
+	match place:
+		"Warung Makan": _food_stall(k)
+		"Pasar Desa": _market(k)
+		"Balai Desa": _hall(k)
+		"Bengkel": _workshop(k)
+		"Agen Ekspedisi": _courier(k)
+		"Penggilingan": _mill(k)
+		"Kandang": _barn(k)
+		"Masjid": _mosque(k)
+		"Sekolah": _school(k)
+		"Embung": _pond(k)
+		"Mal Sukaraja": _mall(k)
+		"Alun-alun": _square(k)
+
+static func _lots(k: KLMeshKit, from: int, to: int) -> void:
+	var lots := KLMap.lots()
+	for i in range(from, mini(to, lots.size())):
+		var lot: Dictionary = lots[i]
 		k.place(lot.at, lot.yaw)
 		match lot.kind:
 			"ruko": ruko(k, lot.size, lot.seed)
 			"office": office(k, lot.size, lot.seed)
 			"tower": tower(k, lot.size, lot.seed)
 			_: village_house(k, lot.size, lot.seed, lot.city)
-	k.place(KLMap.FIELD.at, KLMap.FIELD.yaw)
-	_football(k)
-	k.place(KLMap.COURT.at, KLMap.COURT.yaw)
-	_volley(k)
-	_paddies(k)
-	_poles(k)
-	_street_life(k)
-	_vegetation(k)
-	k.origin = Vector3.ZERO
 
 # --- Jalan: trotoar, kanstin hitam-putih, marka, median -----------------------------
 
-static func _streets(k: KLMeshKit) -> void:
+static func _street(k: KLMeshKit, r: int) -> void:
 	k.origin = Vector3.ZERO
 	var black := Color("#2a2b2c")
 	var white := Color("#e8e6dd")
 	var paths := KLMap.paths()
-	for r in KLMap.ROADS.size():
-		var road: Dictionary = KLMap.ROADS[r]
-		if road.kind != "asphalt":
-			continue
-		var length := KLMap._length(paths[r])
-		var half: float = road.w * 0.5
-		var last: Array = KLMap._along(paths[r], 0.0)
-		var s := 0.0
-		var n := 0
-		while s < length:
-			s = minf(length, s + 1.0)
-			n += 1
-			var now: Array = KLMap._along(paths[r], s)
-			var a: Vector2 = last[0]
-			var b: Vector2 = now[0]
-			var na: Vector2 = last[1].orthogonal()
-			var nb: Vector2 = now[1].orthogonal()
-			last = now
-			var clear := KLMap._off_others((a + b) * 0.5, 0.6, r)
-			var on_river := KLMap.river_distance(b) < KLMap.RIVER_HALF + 1.5
-			var lift := 0.14 if on_river else 0.012
-			if clear:
-				# Marka: putus-putus putih, garis kuning ganda di jalan besar, garis tepi.
-				if road.w > 12.0:
-					for side in [-1.0, 1.0]:
-						_stripe(k, a, b, na, nb, side * 1.75, 0.07, Color("#d9a92c"), lift)
-						if n % 6 < 3:
-							_stripe(k, a, b, na, nb, side * 4.9, 0.07, white, lift)
-				elif road.w > 5.0:
-					if n % 5 < 2:
-						_stripe(k, a, b, na, nb, 0.0, 0.07, white, lift)
-					for side in [-1.0, 1.0]:
-						_stripe(k, a, b, na, nb, side * (half - 0.35), 0.05, white if road.side > 0.0 else Color("#cfc9b4"), lift)
-			for side in [-1.0, 1.0]:
-				if road.side <= 0.0:
-					continue
-				var mid: Vector2 = (a + b) * 0.5 + na * side * (half + 0.4)
-				var far: Vector2 = (a + b) * 0.5 + na * side * (half + road.side)
-				var tone := black if (n / 2) % 2 == 0 else white
-				if not KLMap._clear_of_roads(mid, 0.0, r) or KLMap.river_distance(mid) < KLMap.RIVER_HALF + 0.6:
-					continue
-				var p := [a + na * side * half, b + nb * side * half, a + na * side * (half + 0.22), b + nb * side * (half + 0.22), a + na * side * (half + road.side), b + nb * side * (half + road.side)]
-				if side > 0.0: # urutan titik menentukan sisi depan
-					p = [p[1], p[0], p[3], p[2], p[5], p[4]]
-				k.quad(v3(p[1], 0.15), v3(p[0], 0.15), v3(p[0], 0.0), v3(p[1], 0.0), tone, "concrete")
-				k.quad(v3(p[3], 0.15), v3(p[2], 0.15), v3(p[0], 0.15), v3(p[1], 0.15), tone, "concrete")
-				if KLMap._clear_of_roads(far, 0.0, r):
-					var warm := Color("#c9a08c") if r % 2 == 0 else Color("#bdb6ab")
-					k.quad(v3(p[5], 0.14), v3(p[4], 0.14), v3(p[2], 0.14), v3(p[3], 0.14), warm, "paving", Rect2(s, 0, 1.0, road.side))
-					k.quad(v3(p[4], 0.14), v3(p[5], 0.14), v3(p[5], -0.02), v3(p[4], -0.02), STONE, "concrete")
-			if road.w > 12.0 and clear and KLMap._off_others(b, 2.5, r) and b.x > 34.0:
+	var road: Dictionary = KLMap.ROADS[r]
+	if road.kind != "asphalt":
+		return
+	var length := KLMap._length(paths[r])
+	var half: float = road.w * 0.5
+	var last: Array = KLMap._along(paths[r], 0.0)
+	var s := 0.0
+	var n := 0
+	while s < length:
+		s = minf(length, s + 1.0)
+		n += 1
+		var now: Array = KLMap._along(paths[r], s)
+		var a: Vector2 = last[0]
+		var b: Vector2 = now[0]
+		var na: Vector2 = last[1].orthogonal()
+		var nb: Vector2 = now[1].orthogonal()
+		last = now
+		var clear := KLMap._off_others((a + b) * 0.5, 0.6, r)
+		var on_river := KLMap.river_distance(b) < KLMap.RIVER_HALF + 1.5
+		var lift := 0.14 if on_river else 0.012
+		if clear:
+			# Marka: putus-putus putih, garis kuning ganda di jalan besar, garis tepi.
+			if road.w > 12.0:
 				for side in [-1.0, 1.0]:
-					var e := [a + na * side * 1.2, b + nb * side * 1.2]
-					if side > 0.0:
-						e.reverse()
-					k.quad(v3(e[0], 0.22), v3(e[1], 0.22), v3(e[1], 0.0), v3(e[0], 0.0), black if (n / 2) % 2 == 0 else white, "concrete")
-				k.quad(v3(a + na * 1.2, 0.22), v3(b + nb * 1.2, 0.22), v3(b - nb * 1.2, 0.22), v3(a - na * 1.2, 0.22), Color("#8c8a72"), "concrete")
-	_crossings(k)
+					_stripe(k, a, b, na, nb, side * 1.75, 0.07, Color("#d9a92c"), lift)
+					if n % 6 < 3:
+						_stripe(k, a, b, na, nb, side * 4.9, 0.07, white, lift)
+			elif road.w > 5.0:
+				if n % 5 < 2:
+					_stripe(k, a, b, na, nb, 0.0, 0.07, white, lift)
+				for side in [-1.0, 1.0]:
+					_stripe(k, a, b, na, nb, side * (half - 0.35), 0.05, white if road.side > 0.0 else Color("#cfc9b4"), lift)
+		for side in [-1.0, 1.0]:
+			if road.side <= 0.0:
+				continue
+			var mid: Vector2 = (a + b) * 0.5 + na * side * (half + 0.4)
+			var far: Vector2 = (a + b) * 0.5 + na * side * (half + road.side)
+			var tone := black if (n / 2) % 2 == 0 else white
+			if not KLMap._clear_of_roads(mid, 0.0, r) or KLMap.river_distance(mid) < KLMap.RIVER_HALF + 0.6:
+				continue
+			var p := [a + na * side * half, b + nb * side * half, a + na * side * (half + 0.22), b + nb * side * (half + 0.22), a + na * side * (half + road.side), b + nb * side * (half + road.side)]
+			if side > 0.0: # urutan titik menentukan sisi depan
+				p = [p[1], p[0], p[3], p[2], p[5], p[4]]
+			k.quad(v3(p[1], 0.15), v3(p[0], 0.15), v3(p[0], 0.0), v3(p[1], 0.0), tone, "concrete")
+			k.quad(v3(p[3], 0.15), v3(p[2], 0.15), v3(p[0], 0.15), v3(p[1], 0.15), tone, "concrete")
+			if KLMap._clear_of_roads(far, 0.0, r):
+				var warm := Color("#c9a08c") if r % 2 == 0 else Color("#bdb6ab")
+				k.quad(v3(p[5], 0.14), v3(p[4], 0.14), v3(p[2], 0.14), v3(p[3], 0.14), warm, "paving", Rect2(s, 0, 1.0, road.side))
+				k.quad(v3(p[4], 0.14), v3(p[5], 0.14), v3(p[5], -0.02), v3(p[4], -0.02), STONE, "concrete")
+		if road.w > 12.0 and clear and KLMap._off_others(b, 2.5, r) and KLMap.inland(b) > 13.0:
+			for side in [-1.0, 1.0]:
+				var e := [a + na * side * 1.2, b + nb * side * 1.2]
+				if side > 0.0:
+					e.reverse()
+				k.quad(v3(e[0], 0.22), v3(e[1], 0.22), v3(e[1], 0.0), v3(e[0], 0.0), black if (n / 2) % 2 == 0 else white, "concrete")
+			k.quad(v3(a + na * 1.2, 0.22), v3(b + nb * 1.2, 0.22), v3(b - nb * 1.2, 0.22), v3(a - na * 1.2, 0.22), Color("#8c8a72"), "concrete")
 
 static func _stripe(k: KLMeshKit, a: Vector2, b: Vector2, na: Vector2, nb: Vector2, off: float, half: float, color: Color, y: float) -> void:
 	k.quad(v3(a + na * (off + half), y), v3(b + nb * (off + half), y), v3(b + nb * (off - half), y), v3(a + na * (off - half), y), color, "concrete")
@@ -704,13 +723,14 @@ static func _square(k: KLMeshKit) -> void:
 	k.add("cone", Vector3(0, 5.2, 0), Vector3(1.0, 9.5, 1.0), Color("#ece8de"), Vector3.ZERO, "concrete")
 	k.add("sphere", Vector3(0, 9.2, 0), Vector3(0.55, 0.8, 0.55), Color("#e0a92c"), Vector3.ZERO, "shiny")
 	k.sign(Vector3(0, 1.3, 1.02), Vector2(1.5, 0.75), board_cell(5))
+	var fit: float = KLMap.PARK.size.y / 27.0
 	for i in 8:
 		var a := i * PI * 0.25 + 0.39
-		k.place(KLMap.PARK.at + Vector2(cos(a), sin(a)) * 9.2, rad_to_deg(atan2(-cos(a), -sin(a))))
+		k.place(KLMap.PARK.at + Vector2(cos(a), sin(a)) * 9.2 * fit, rad_to_deg(atan2(-cos(a), -sin(a))))
 		_bench(k, Vector3.ZERO)
 		if i % 2 == 0:
 			_park_lamp(k, Vector3(1.6, 0, 0))
-	k.place(KLMap.PARK.at + Vector2(0, 14.2), 0)
+	k.place(KLMap.PARK.at + KLMap.facing(KLMap.PARK.yaw) * (KLMap.PARK.size.y * 0.5 + 0.7), KLMap.PARK.yaw)
 	for x in [-6.0, 6.0]:
 		k.box(Vector3(x, 0.5, 0), Vector3(7.5, 0.7, 0.5), STONE, Vector3.ZERO, "concrete")
 		k.sign(Vector3(x, 0.5, 0.26), Vector2(5.0, 0.62), Rect2(560, 1840, 420, 180), Color.WHITE, "neon")
@@ -849,7 +869,7 @@ static func _street_life(k: KLMeshKit) -> void:
 			var side := 1.0 if n % 2 == 0 else -1.0
 			var here: Array = KLMap._along(paths[r], s)
 			var out: Vector2 = here[1].orthogonal() * side
-			var city: bool = here[0].x > KLMap.CITY_X
+			var city := KLMap.in_city(here[0])
 			var kerb: Vector2 = here[0] + out * (road.w * 0.5 - 1.15)
 			s += 9.5
 			n += 1
@@ -879,8 +899,10 @@ static func _street_life(k: KLMeshKit) -> void:
 					for p in 3:
 						k.box(Vector3(p * 0.95, 0.26, 0), Vector3(0.8, 0.5, 0.5), Color("#c9c3b6"), Vector3.ZERO, "concrete")
 						bush(k, Vector3(p * 0.95, 0.45, 0), 0.65, p % 2 == 0, n + p)
-	# Baliho di tepi jalan raya dan gapura batas desa.
-	for spot in [[Vector2(20, 11.5), -72.0, 0, 3], [Vector2(-92, 30), 70.0, 2, 1], [Vector2(51, 31), 200.0, 1, 0], [Vector2(118, 24), 215.0, 3, 2]]:
+
+# Baliho di tepi jalan raya dan gapura batas desa.
+static func _billboards(k: KLMeshKit) -> void:
+	for spot in KLMap.billboards():
 		k.place(spot[0], spot[1])
 		for x in [-2.6, 2.6]:
 			k.pole(Vector3(x, 2.6, 0), 0.12, 5.2, STEEL, Vector3.ZERO, "zinc")
@@ -888,7 +910,7 @@ static func _street_life(k: KLMeshKit) -> void:
 		k.sign(Vector3(0, 6.2, 0.13), Vector2(6.9, 3.45), board_cell(spot[2]), Color.WHITE, "neon")
 		k.frame = k.frame * Transform3D(Basis(Vector3.UP, PI), Vector3.ZERO)
 		k.sign(Vector3(0, 6.2, 0.13), Vector2(6.9, 3.45), board_cell(spot[3]), Color.WHITE, "neon")
-	var gate: Array = KLMap._along(paths[0], GATE)
+	var gate: Array = KLMap._along(KLMap.paths()[0], KLMap.gate())
 	k.place(gate[0], rad_to_deg(atan2(gate[1].x, gate[1].y)))
 	for x in [-4.6, 4.6]:
 		k.box(Vector3(x, 2.6, 0), Vector3(1.0, 5.2, 1.0), Color("#c2603e"), Vector3.ZERO, "wall")
@@ -995,24 +1017,30 @@ static func bush(k: KLMeshKit, at: Vector3, size: float, flowers: bool, seed := 
 		for i in 7:
 			k.ball(at + Vector3(cos(i * 0.9 + seed) * 0.5, 0.7 + (i % 3) * 0.22, sin(i * 0.9 + seed) * 0.5) * size, 0.075 * minf(1.0, size + 0.3), tint)
 
-static func _vegetation(k: KLMeshKit) -> void:
+static func _trees(k: KLMeshKit, rng: RandomNumberGenerator, from: int, to: int) -> void:
 	k.origin = Vector3.ZERO
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 21
 	var trees := KLMap.trees()
-	for i in trees.size():
-		var city := trees[i].x > KLMap.CITY_X
+	for i in range(from, mini(to, trees.size())):
+		var city := KLMap.in_city(trees[i])
 		var kind: int = 0 if city else [0, 1, 0, 0, 1, 2][i % 6]
 		tree(k, v3(trees[i]), rng.randf_range(0.85, 1.25), kind, i)
-	for i in 420:
-		var p := Vector2(rng.randf_range(-130, 24), rng.randf_range(-80, 80))
+
+static func _bushes(k: KLMeshKit, rng: RandomNumberGenerator, from: int, to: int) -> void:
+	k.origin = Vector3.ZERO
+	var far := -130.0 * KLMap.CITY_SIDE # semak tumbuh di sisi desa
+	var near := KLMap.CITY_X + 3.0 * KLMap.CITY_SIDE
+	for i in range(from, to):
+		var p := Vector2(rng.randf_range(far, near), rng.randf_range(-80, 80))
 		if KLMap.road_distance(p) < 0.5 or KLMap.water_distance(p) < 0.7 or KLMap.box_distance(p) < 0.4 or KLMap.in_yard(p, 0.3) or not KLMap._far_from_doors(p, 2.4):
 			continue
 		if i % 5 == 0:
 			k.add("blob", v3(p, 0.1), Vector3(0.42, 0.3, 0.36) * rng.randf_range(0.6, 1.5), Color("#8d897c"), Vector3(0, i * 37, 0), "concrete")
 		else:
 			bush(k, v3(p), rng.randf_range(0.7, 1.3), i % 3 == 0, i)
-	# Ilalang di tepi sungai.
+
+# Ilalang di tepi sungai.
+static func _riverside(k: KLMeshKit, rng: RandomNumberGenerator) -> void:
+	k.origin = Vector3.ZERO
 	var river := KLMap.river_path()
 	for i in river.size() - 1:
 		for side in [-1.0, 1.0]:

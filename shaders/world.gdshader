@@ -3,6 +3,8 @@ render_mode diffuse_burley;
 // Satu shader untuk semua benda padat. UV2.x = lapis tekstur (-1 polos), UV2.y = sifat bahan (KLMeshKit.FX).
 uniform sampler2DArray layers : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D atlas : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform sampler2D city_signs : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform bool city_on = false;
 uniform float night = 0.0;
 uniform float wet = 0.0;
 uniform vec3 sky_color : source_color = vec3(0.55, 0.72, 0.9);
@@ -57,7 +59,17 @@ void fragment() {
 	else if (fx == 5) { glow = col * mix(0.1, 1.8, night); rough = 0.25; }
 	else if (fx == 6) { glow = col * mix(0.1, 2.4, night); rough = 0.2; }
 	else if (fx == 7 || fx == 8) {
-		col = texture(atlas, UV).rgb * COLOR.rgb;
+		vec2 px = UV * 2048.0;
+		vec2 to = vec2(-1.0);
+		if (city_on) { // enam papan punya nama kota, jadi diambil dari gambar kota yang ditempati
+			if (px.y < 128.0 && px.x >= 512.0 && px.x < 1536.0) to = px - vec2(512.0, 0.0);
+			else if (px.y >= 128.0 && px.y < 256.0 && px.x >= 1024.0) to = px - vec2(1024.0, 0.0);
+			else if (px.x < 512.0 && px.y >= 1536.0 && px.y < 1792.0) to = px - vec2(0.0, 1280.0);
+			else if (px.x >= 512.0 && px.x < 1024.0 && px.y >= 1792.0) to = px - vec2(0.0, 1536.0);
+		}
+		vec2 gx = dFdx(px) / 2048.0, gy = dFdy(px) / 2048.0;
+		if (to.x >= 0.0) col = textureGrad(city_signs, to / vec2(1024.0, 512.0), gx * vec2(2.0, 4.0), gy * vec2(2.0, 4.0)).rgb * COLOR.rgb;
+		else col = textureGrad(atlas, UV, gx, gy).rgb * COLOR.rgb;
 		glow = col * night * (fx == 8 ? 1.5 : 0.35);
 		rough = 0.5;
 		if (UV.y > 0.5 && UV.y < 0.75) { // etalase: kaca memantulkan langit, lampu toko menyala malam hari

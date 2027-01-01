@@ -1,6 +1,8 @@
 shader_type spatial;
 render_mode diffuse_burley;
 // Tanah, rumput, aspal, konblok, dan sawah dalam satu permukaan; tepinya dibuat organik dengan noise.
+uniform float city_x = 21.0;
+uniform float city_side = 1.0;
 uniform sampler2D map_a : filter_linear, repeat_disable;
 uniform sampler2D map_b : filter_linear, repeat_disable;
 uniform sampler2D noise_map : filter_linear_mipmap, repeat_enable;
@@ -67,7 +69,7 @@ void fragment() {
 	wet = mix(wet, 0.0, k);
 
 	// Aspal: butiran, tambalan, retak, tepi berpasir, dan genangan.
-	float edge = p.x > 21.0 ? 0.0 : (fine.a - 0.5) * 0.7;
+	float edge = (p.x - city_x) * city_side > 0.0 ? 0.0 : (fine.a - 0.5) * 0.7;
 	k = smoothstep(0.05, -0.03, a.g + edge);
 	col = mix(col, soil * 0.9, smoothstep(0.7, 0.1, a.g + edge) * (1.0 - k) * (1.0 - town));
 	vec4 r = texture(tex_asphalt, p * 0.21);

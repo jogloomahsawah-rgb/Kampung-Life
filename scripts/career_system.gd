@@ -40,7 +40,7 @@ func raise_level(job_id: String) -> int:
 	return mini(MAX_RAISE, state.stat("shift_" + job_id) / RAISE_EVERY)
 
 func salary(job_id: String) -> int:
-	return int(JOBS[job_id].salary * (1.0 + raise_level(job_id) * 0.1))
+	return KLKota.wage(int(JOBS[job_id].salary * (1.0 + raise_level(job_id) * 0.1)))
 
 # Suasana hati memengaruhi hasil kerja: 0.9 saat murung sampai 1.1 saat bahagia.
 func mood_factor() -> float:

@@ -3,6 +3,7 @@ class_name KLGame
 
 # Penghubung: gerak pemain, aksi di lokasi, dan alur antar sistem.
 signal exit_requested
+signal travelled(message: String)
 
 const WALK_SPEED := 3.5
 const RUN := 1.8
@@ -24,6 +25,7 @@ var business: KLBusinessSystem
 var freelance: KLFreelanceSystem
 var ventures: KLVentureSystem
 var quests: KLQuestSystem
+var rantau: KLRantauSystem
 var firebase: KLFirebaseService
 var hud: KLHudUI
 var panel: KLMenuPanel
@@ -50,12 +52,14 @@ var _fade: ColorRect
 
 var villager_line := ""
 var _slow := -4.0
+var arrival := "" # pesan sambutan setelah merantau
 
 func setup(game_state: KLGameState, village: KLVillage3DView) -> void:
 	state = game_state
 	view = village
 
 func _ready() -> void:
+	rantau = _system(KLRantauSystem.new())
 	life = _system(KLLifeSystem.new())
 	shop = _system(KLShopSystem.new())
 	bank = _system(KLBankSystem.new())
@@ -93,8 +97,10 @@ func _ready() -> void:
 		hud.toast(message))
 	apply_settings()
 	_after_change()
-	if state.stat("shift") == 0 and state.day == 1:
-		hud.toast("Selamat datang di Sukamaju, %s! Ikuti berlian kuning." % state.player_name)
+	if not arrival.is_empty():
+		report(arrival)
+	elif state.stat("shift") == 0 and state.day == 1:
+		hud.toast("Selamat datang di %s, %s! Ikuti berlian kuning." % [KLKota.data().desa, state.player_name])
 
 func _system(node: Node) -> Node:
 	add_child(node)
@@ -221,7 +227,7 @@ func _move(delta: float) -> void:
 	var next := KLMap.slide(player_pos, motion)
 	var moved := next - player_pos
 	player_pos = next
-	state.position = player_pos
+	state.position = player_pos if KLRantauSystem.city(state) == KLMap.city_id else Vector2.INF
 	view.place_player(player_pos, moved)
 	transport.travel(moved.length())
 	KLSfx.steps(delta if moved != Vector2.ZERO else 0.0, transport.active(), running)
@@ -269,7 +275,7 @@ func _action_text() -> String:
 		return "%s %s" % [spot.icon, spot.label] if not spot.is_empty() else ""
 	var villager := _near_villager()
 	if not villager.is_empty():
-		return "💬 Sapa " + villager.data.name
+		return KLKota.localize("💬 Sapa " + villager.data.name)
 	if location == "Sawah":
 		match farm.next_action(_plot()):
 			"plant": return "🌱 Tanam (%d benih)" % state.item_count("Benih Padi")
@@ -280,8 +286,8 @@ func _action_text() -> String:
 			return "💼 Kerja di sawah"
 		return "🌾 " + farm.status(_plot())
 	if _can_enter(location):
-		return "🚪 Masuk %s" % location
-	return "%s %s" % [KLMap.PLACES[location].icon, location] if not location.is_empty() else ""
+		return KLKota.localize("🚪 Masuk %s" % location)
+	return "%s %s" % [KLMap.PLACES[location].icon, KLKota.localize(location)] if not location.is_empty() else ""
 
 # Warga yang bisa disapa: di jalan cukup dekat, di depan sebuah tempat harus benar-benar di sampingnya.
 func _near_villager() -> Dictionary:
@@ -338,7 +344,7 @@ func _after_change() -> void:
 	state.changed.emit()
 
 func _log(message: String) -> void:
-	messages.push_front("%02d.%02d  %s" % [state.hour, state.minute, message.trim_prefix("!")])
+	messages.push_front("%02d.%02d  %s" % [state.hour, state.minute, KLKota.localize(message.trim_prefix("!"))])
 	messages.resize(mini(messages.size(), 20))
 
 func interact() -> void:
@@ -715,7 +721,7 @@ func _on_new_day() -> void:
 	ventures.on_new_day()
 	construction.on_new_day()
 	quests.on_new_day()
-	var raining := randf() < 0.25
+	var raining := randf() < float(KLKota.data().hujan)
 	state.world_flags["raining"] = raining
 	if raining:
 		farm.on_rain()
@@ -751,7 +757,22 @@ func save_cloud() -> String:
 	firebase.save_player(state.to_dict())
 	return ""
 
+# Merantau ke kota lain. Kosong berarti berangkat; selain itu alasan kenapa belum bisa.
+func depart(id: String, ride: String) -> String:
+	if not route.is_empty():
+		return "!Selesaikan dulu antaranmu."
+	var trouble := rantau.problem(id, ride)
+	if not trouble.is_empty():
+		return trouble
+	leave_room()
+	panel.close()
+	process_mode = Node.PROCESS_MODE_DISABLED
+	var message := rantau.depart(id, ride)
+	travelled.emit(message)
+	return ""
+
 func exit_to_menu() -> void:
+	leave_room()
 	save()
 	exit_requested.emit()
 

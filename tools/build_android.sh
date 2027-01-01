@@ -4,6 +4,7 @@
 # Kunci rilis lewat variabel KEYSTORE, KEYSTORE_USER, KEYSTORE_PASS; tanpa itu dipakai kunci uji sementara.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+ls data/kota/*.kota >/dev/null 2>&1 || bash tools/panggang.sh
 mkdir -p build/android
 sdk=${ANDROID_HOME:-}
 if [ -z "$sdk" ]; then

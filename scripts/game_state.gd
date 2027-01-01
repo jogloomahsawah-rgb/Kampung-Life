@@ -298,3 +298,7 @@ static func money(value: int) -> String:
 		out = "." + digits.right(3) + out
 		digits = digits.left(digits.length() - 3)
 	return ("-Rp" if value < 0 else "Rp") + digits + out
+
+## Kota yang ditinggali di simpanan perangkat, untuk latar menu utama.
+func saved_city() -> String:
+	return str(_dict(read_local().get("worldFlags")).get("kota", KLKota.AWAL))

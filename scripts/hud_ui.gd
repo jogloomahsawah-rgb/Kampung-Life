@@ -231,6 +231,7 @@ func layout(panel_open := false) -> void:
 	_fit_action()
 
 func set_action(text: String) -> void:
+	text = KLKota.localize(text)
 	action_button.visible = not text.is_empty()
 	if action_button.text != text:
 		action_button.text = text
@@ -246,6 +247,7 @@ func _fit_action() -> void:
 	action_button.offset_bottom = bottom
 
 func set_place(district: String, street: String) -> void:
+	street = KLKota.localize(street)
 	if _district.text != district or _street.text != street:
 		_district.text = district
 		_street.text = street
@@ -263,8 +265,8 @@ func refresh(state: KLGameState, raining: bool, tag: String, quest_title: String
 		_bars[key].modulate = Color(1, 0.35, 0.3) if value <= 20 and Time.get_ticks_msec() % 800 < 400 else Color.WHITE
 	_quest.visible = not quest_title.is_empty()
 	_tag.text = tag
-	_quest_title.text = quest_title
-	_quest_text.text = quest_text
+	_quest_title.text = KLKota.localize(quest_title)
+	_quest_text.text = KLKota.localize(quest_text)
 
 func toast(message: String) -> void:
 	var failed := message.begins_with("!")
@@ -272,7 +274,7 @@ func toast(message: String) -> void:
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	card.add_theme_stylebox_override("panel", KLUi.edge(KLUi.RED if failed else KLUi.GOLD, Color(KLUi.SHADE, 0.88), 9))
-	var plain := message.trim_prefix("!")
+	var plain := KLKota.localize(message.trim_prefix("!"))
 	var text := KLUi.label(plain, 15, Color.WHITE)
 	var wide := KLUi.font().get_string_size(plain, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
 	if wide > toast_box.size.x - 40:

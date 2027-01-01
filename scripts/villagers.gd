@@ -31,38 +31,56 @@ var _train: Node3D
 var _train_at := 0.0
 var _hour := -1
 
+var lazy := false # pembuat dunia menjalankan steps() sendiri
+
 func _ready() -> void:
-	for i in PEOPLE.size():
-		var data: Dictionary = PEOPLE[i]
-		var actor := KLCharacter.new().build(Color(data.shirt), Color(data.pants), data.female, data.hat)
-		if data.job == "Pelajar":
-			actor.scale = Vector3.ONE * 0.78
-		add_child(actor)
-		list.append({"actor": actor, "data": data, "index": i, "goal": "", "at": "", "path": [], "sign": ""})
-	for i in TRAFFIC.size():
-		var t: Array = TRAFFIC[i]
-		var node := KLCharacter.new().build(KLVillageBuilder.PAINTS[(i * 3) % 8], Color("#39424d"), false, false, {"top": 1})
-		add_child(node)
-		node.ride(t[1], KLVillageBuilder.PAINTS[(i * 5 + 1) % 8] if t[1] != "bus" else Color("#d9d6cc"))
-		var path := KLMap.paths()[t[0]]
-		_cars.append({"node": node, "path": path, "length": KLMap._length(path), "s": KLMap._length(path) * float(t[2]), "way": float(t[3]), "kind": t[1], "road": t[0], "speed": 0.0})
+	if not lazy:
+		for step in steps():
+			step.call()
+
+func steps() -> Array[Callable]:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 40
+	var todo: Array[Callable] = []
+	for i in PEOPLE.size():
+		todo.append(_add_villager.bind(i))
+	for i in TRAFFIC.size():
+		todo.append(_add_car.bind(i))
 	for i in STROLLERS:
-		var female := i % 3 == 0
-		var actor := KLCharacter.new().build(KLVillageBuilder.PAINTS[(i * 3 + 2) % 8].lightened(0.1), Color(["#334a6e", "#2c2d32", "#66503c"][i % 3]), female, false,
-			{"top": i % 3, "style": 0 if i % 2 else (4 if female else 3), "extra": [0, 2, 0, 5, 3, 0][i % 6]})
-		add_child(actor)
-		var ids := _town_points()
-		var at := KLMap.graph().get_point_position(ids[rng.randi() % ids.size()])
-		var path := KLMap.walk(at, KLMap.graph().get_point_position(ids[rng.randi() % ids.size()]))
-		var start: Vector2 = path[mini(1, path.size() - 1)]
-		actor.position = Vector3(start.x, 0, start.y)
-		_walkers.append({"actor": actor, "path": path, "pace": rng.randf_range(1.2, 1.7), "talk": rng.randf_range(4, 25)})
-	_build_train()
+		todo.append(_add_walker.bind(i, rng))
+	todo.append(_build_train)
+	return todo
+
+func _add_villager(i: int) -> void:
+	var data: Dictionary = PEOPLE[i]
+	var actor := KLCharacter.new().build(Color(data.shirt), Color(data.pants), data.female, data.hat)
+	if data.job == "Pelajar":
+		actor.scale = Vector3.ONE * 0.78
+	add_child(actor)
+	list.append({"actor": actor, "data": data, "index": i, "goal": "", "at": "", "path": [], "sign": ""})
+
+func _add_car(i: int) -> void:
+	var t: Array = TRAFFIC[i]
+	var node := KLCharacter.new().build(KLVillageBuilder.PAINTS[(i * 3) % 8], Color("#39424d"), false, false, {"top": 1})
+	add_child(node)
+	node.ride(t[1], KLVillageBuilder.PAINTS[(i * 5 + 1) % 8] if t[1] != "bus" else Color("#d9d6cc"))
+	var path := KLMap.paths()[t[0]]
+	_cars.append({"node": node, "path": path, "length": KLMap._length(path), "s": KLMap._length(path) * float(t[2]), "way": float(t[3]), "kind": t[1], "road": t[0], "speed": 0.0})
+
+func _add_walker(i: int, rng: RandomNumberGenerator) -> void:
+	var female := i % 3 == 0
+	var actor := KLCharacter.new().build(KLVillageBuilder.PAINTS[(i * 3 + 2) % 8].lightened(0.1), Color(["#334a6e", "#2c2d32", "#66503c"][i % 3]), female, false,
+		{"top": i % 3, "style": 0 if i % 2 else (4 if female else 3), "extra": [0, 2, 0, 5, 3, 0][i % 6]})
+	add_child(actor)
+	var ids := _town_points()
+	var at := KLMap.graph().get_point_position(ids[rng.randi() % ids.size()])
+	var path := KLMap.walk(at, KLMap.graph().get_point_position(ids[rng.randi() % ids.size()]))
+	var start: Vector2 = path[mini(1, path.size() - 1)]
+	actor.position = Vector3(start.x, 0, start.y)
+	_walkers.append({"actor": actor, "path": path, "pace": rng.randf_range(1.2, 1.7), "talk": rng.randf_range(4, 25)})
 
 static func _town_points() -> Array:
-	return Array(KLMap.graph().get_point_ids()).filter(func(id): return KLMap.graph().get_point_position(id).x > KLMap.CITY_X + 8.0)
+	return Array(KLMap.graph().get_point_ids()).filter(func(id): return KLMap.inland(KLMap.graph().get_point_position(id)) > 8.0)
 
 func _build_train() -> void:
 	_train = Node3D.new()

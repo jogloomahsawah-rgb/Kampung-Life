@@ -31,6 +31,8 @@ var _scroll: ScrollContainer
 var _sheet: PanelContainer
 
 var _confirm_delete := false
+var _far_city := "" # kota yang dilihat di peta Jawa
+var _sure_ride := ""
 
 func setup(main: Node) -> void:
 	game = main
@@ -80,6 +82,8 @@ func _layout() -> void:
 
 func open(id: String) -> void:
 	_confirm_delete = false
+	_far_city = ""
+	_sure_ride = ""
 	page = id
 	show()
 	_layout()
@@ -97,7 +101,7 @@ func refresh() -> void:
 		child.queue_free()
 	_money.text = KLGameState.money(game.state.cash)
 	if KEEPERS.has(page):
-		_title.text = "%s %s" % [KLMap.PLACES[page].icon, page]
+		_title.text = "%s %s" % [KLMap.PLACES[page].icon, KLKota.localize(page)]
 		var keeper: Array = KEEPERS[page]
 		_quote(keeper[0], keeper[1])
 		_job_rows(page)
@@ -106,7 +110,7 @@ func refresh() -> void:
 		_villager(page.trim_prefix("warga:"))
 	match page:
 		"Rumah": _home()
-		"Warung Makan": _goods(KLShopSystem.WARUNG)
+		"Warung Makan": _goods(KLShopSystem.warung_menu())
 		"Pasar Desa": _market()
 		"Balai Desa": _hall()
 		"Bengkel": _garage()
@@ -121,6 +125,7 @@ func refresh() -> void:
 		"bag": _bag()
 		"quests": _quests()
 		"travel": _travel()
+		"java": _java()
 		"phone": _phone()
 		"build": _build()
 		"profile": _profile()
@@ -141,11 +146,11 @@ func _quote(who: String, text: String) -> void:
 	var card := PanelContainer.new()
 	card.add_theme_stylebox_override("panel", KLUi.style(Color("#1a2a2c"), 7, 11))
 	card.mouse_filter = Control.MOUSE_FILTER_PASS
-	card.add_child(KLUi.label(("%s: “%s”" % [who, text]) if not who.is_empty() else text, 17, Color("#bfe3cf"), true))
+	card.add_child(KLUi.label(KLKota.localize(("%s: “%s”" % [who, text]) if not who.is_empty() else text), 17, Color("#bfe3cf"), true))
 	_list.add_child(card)
 
 func _section(text: String) -> void:
-	var l := KLUi.label(text, 15, KLUi.MUTED, true)
+	var l := KLUi.label(KLKota.localize(text), 15, KLUi.MUTED, true)
 	_list.add_child(l)
 
 # buttons: Array of [teks, callback, aktif]
@@ -169,9 +174,9 @@ func _row(icon: String, title: String, detail: String, buttons: Array = [], prog
 	texts.add_theme_constant_override("separation", -3)
 	texts.mouse_filter = Control.MOUSE_FILTER_PASS
 	row.add_child(texts)
-	texts.add_child(KLUi.label(title, 18, KLUi.INK, true))
+	texts.add_child(KLUi.label(KLKota.localize(title), 18, KLUi.INK, true))
 	if not detail.is_empty():
-		texts.add_child(KLUi.label(detail, 14, KLUi.MUTED, true))
+		texts.add_child(KLUi.label(KLKota.localize(detail), 14, KLUi.MUTED, true))
 	if progress >= 0.0:
 		var bar := KLUi.bar(KLUi.GREEN, Vector2(60, 8))
 		bar.add_theme_stylebox_override("background", KLUi.style(Color("#323d4b"), 3, 0))
@@ -229,7 +234,7 @@ func _project_row(project: Dictionary, buttons: Array) -> void:
 	var data: Dictionary = KLFreelanceSystem.PROJECTS[project.id]
 	var left: int = game.freelance.days_left(project)
 	_row(data.icon, "Proyek: %s" % data.title, "%s • sesi %d/%d • %s\n%s, bayaran sekitar %s" % [data.at, int(project.done), data.sessions,
-		"hari terakhir!" if left <= 0 else "sisa %d hari" % left, data.client, _rp(data.pay)], buttons, float(project.done) / int(data.sessions))
+		"hari terakhir!" if left <= 0 else "sisa %d hari" % left, data.client, _rp(KLKota.wage(int(data.pay)))], buttons, float(project.done) / int(data.sessions))
 
 func _jobs() -> void:
 	_title.text = "💼 Cari kerja"
@@ -249,7 +254,7 @@ func _jobs() -> void:
 	_section("Kerja lepas • tawaran berganti tiap hari")
 	for id in f.offers():
 		var data: Dictionary = KLFreelanceSystem.PROJECTS[id]
-		_row(data.icon, data.title, "%s • %s • %d sesi, tenggat %d hari\nSekitar %s • butuh level %d" % [data.client, data.at, data.sessions, data.days, _rp(data.pay), data.level],
+		_row(data.icon, data.title, "%s • %s • %d sesi, tenggat %d hari\nSekitar %s • butuh level %d" % [data.client, data.at, data.sessions, data.days, _rp(KLKota.wage(int(data.pay))), data.level],
 			[["Ambil", func(): return f.accept(id), s.level >= int(data.level) and f.active().size() < KLFreelanceSystem.MAX_ACTIVE]])
 	_section("Lowongan kerja tetap")
 	for id in KLCareerSystem.JOBS:
@@ -344,7 +349,7 @@ func _goods(items: Array) -> void:
 			effect = " • kenyang +%d" % data.restore
 		elif data.type == "drink":
 			effect = " • haus −%d" % data.restore
-		var price := int(data.buy)
+		var price := KLItems.buy_price(item)
 		_row(data.icon, item, "%s%s • punya %d" % [_rp(price), effect, game.state.item_count(item)], [
 			["Beli 1", func(): return game.shop.buy(item), game.state.cash >= price],
 			["Beli 5", func(): return game.shop.buy(item, 5), game.state.cash >= price * 5]])
@@ -357,7 +362,7 @@ func _market() -> void:
 	_section("Jual hasilmu" if not sellable.is_empty() else "Belum ada hasil untuk dijual.")
 	for item in sellable:
 		var count: int = game.state.item_count(item)
-		var price := int(KLItems.DATA[item].sell)
+		var price := KLItems.sell_price(item)
 		_row(KLItems.icon(item), "%s ×%d" % [item, count], "%s per buah • total %s" % [_rp(price), _rp(price * count)], [
 			["Jual 1", func(): return game.shop.sell(item, 1)],
 			["Semua", func(): return game.shop.sell(item, count)]])
@@ -469,7 +474,7 @@ func _messages() -> void:
 func _mill() -> void:
 	var batches: int = game.state.item_count("Padi") / 2
 	_row("🌾", "Padi %d • Beras %d" % [game.state.item_count("Padi"), game.state.item_count("Beras")],
-		"2 Padi jadi 1 Beras, ongkos %s. Beras laku %s." % [_rp(KLShopSystem.MILL_FEE), _rp(KLItems.DATA["Beras"].sell)], [
+		"2 Padi jadi 1 Beras, ongkos %s. Beras laku %s." % [_rp(KLShopSystem.MILL_FEE), _rp(KLItems.sell_price("Beras"))], [
 		["Giling 1", func(): return game.shop.mill(1), batches >= 1],
 		["Semua", func(): return game.shop.mill(batches), batches >= 1]])
 
@@ -514,8 +519,8 @@ func _home() -> void:
 	var home: Dictionary = KLHousingSystem.HOMES[game.state.home_id]
 	var level := housing.home_level(game.state.home_id)
 	var maxed := level >= int(home.max_level)
-	_row("⬆", "%s level %d/%d" % [home.name, level, home.max_level], ("Rumah sewa, %s tiap Senin." % _rp(home.rent)) if housing.renting() else "Sudah maksimal." if maxed else "Tidur makin pulih • %s" % _rp(housing.upgrade_cost()),
-		[["Upgrade", func(): return housing.upgrade_home(), not maxed and not housing.renting() and game.state.cash >= housing.upgrade_cost()]])
+	_row("⬆", "%s level %d/%d" % [housing.home_name(game.state, game.state.home_id), level, home.max_level], ("Rumah sewa, %s tiap Senin." % _rp(housing.rent_price(game.state.home_id))) if housing.renting() else ("Kamar sementara, %s tiap Senin. Beli atau sewa rumah kalau sudah betah." % _rp(KLKota.cost(KLHousingSystem.KOS))) if housing.kos() else "Sudah maksimal." if maxed else "Tidur makin pulih • %s" % _rp(housing.upgrade_cost()),
+		[["Upgrade", func(): return housing.upgrade_home(), not maxed and not housing.renting() and not housing.kos() and game.state.cash >= housing.upgrade_cost()]])
 	_section("Perabot • tagihan listrik & air %s tiap Senin" % _rp(housing.bill()))
 	for id in KLHousingSystem.FURNITURE:
 		var data: Dictionary = KLHousingSystem.FURNITURE[id]
@@ -527,10 +532,10 @@ func _home() -> void:
 			continue
 		var other: Dictionary = KLHousingSystem.HOMES[id]
 		var mine: bool = int(other.price) == 0 or id in game.state.owned_properties
-		var buttons := [["Pindah" if mine else "Beli", func(): return housing.buy_home(id), mine or game.state.cash >= int(other.price)]]
+		var buttons := [["Pindah" if mine else "Beli", func(): return housing.buy_home(id), mine or game.state.cash >= housing.price(id)]]
 		if not mine and id != game.state.home_id:
-			buttons.push_front(["Sewa", func(): return housing.rent_home(id), game.state.cash >= int(other.rent)])
-		_row(other.icon, other.name, "Kenyamanan %d • %s" % [other.comfort, "milikmu" if mine else "beli %s atau sewa %s/minggu" % [_rp(other.price), _rp(other.rent)]], buttons)
+			buttons.push_front(["Sewa", func(): return housing.rent_home(id), game.state.cash >= housing.rent_price(id)])
+		_row(other.icon, housing.home_name(game.state, id), "Kenyamanan %d • %s" % [other.comfort, "milikmu" if mine else "beli %s atau sewa %s/minggu" % [_rp(housing.price(id)), _rp(housing.rent_price(id))]], buttons)
 
 func _warung() -> void:
 	var b: KLBusinessSystem = game.business
@@ -587,7 +592,7 @@ func _bag() -> void:
 			detail = "Haus −%d" % data.restore
 			buttons.append(["Minum", func(): return game.shop.use(item), game.state.thirst < 100])
 		elif int(data.get("sell", 0)) > 0:
-			detail = "Laku %s di Pasar Desa" % _rp(data.sell)
+			detail = "Laku %s di Pasar Desa" % _rp(KLItems.sell_price(item))
 		_row(KLItems.icon(item), "%s ×%d" % [item, game.state.item_count(item)], detail, buttons)
 
 func _quests() -> void:
@@ -625,6 +630,7 @@ func _travel() -> void:
 	var map := KLMiniMap.new()
 	map.game = game
 	_list.add_child(map)
+	_row("🚗", "Merantau ke kota lain", "Kamu di %s. Ada %d kota lain di Pulau Jawa." % [KLKota.title(KLMap.city_id), KLKota.DATA.size() - 1], [["Lihat", func(): open("java")]])
 	_section("Ketuk peta atau tekan Tuju untuk dipandu berlian kuning.")
 	if game.waypoint.is_finite():
 		_row("📍", "Tujuan aktif", "", [["Hapus", func(): game.waypoint = Vector2.INF]])
@@ -640,6 +646,48 @@ func _travel() -> void:
 		var icon: String = "🌾" if place == "Sawah" else KLMap.PLACES[place].icon
 		_row(icon, place, "", [["Tuju", func(): return game.set_waypoint(KLMap.entrance(place), place), not here], ["Di sini" if here else "Ojek", func(): return game.take_ojek(place), not here and game.state.cash >= KLTransportSystem.FARE]])
 
+# Peta Pulau Jawa: pilih kota, bandingkan, lalu berangkat.
+func _java() -> void:
+	var here := KLRantauSystem.city(game.state)
+	if not KLKota.DATA.has(_far_city):
+		_far_city = here
+	_title.text = "🚗 Merantau"
+	var map := KLJavaMap.new()
+	map.here = here
+	map.owned = KLKota.DATA.keys().filter(game.rantau.has_assets)
+	map.select(_far_city)
+	map.picked.connect(func(id: String) -> void:
+		_far_city = id
+		_sure_ride = ""
+		refresh())
+	_list.add_child(map)
+	var data := KLKota.data(_far_city)
+	_row("🏘", "%s, %s" % [data.nama, data.prov], "%s\n%s" % [data.ciri, KLJavaMap.facts(_far_city)])
+	if _far_city == here:
+		_section("Kamu tinggal di sini. Ketuk kota lain di peta untuk melihat ongkosnya.")
+		return
+	if game.rantau.has_assets(_far_city):
+		var mine: String = game.rantau.summary(_far_city)
+		_row("📦", "Pernah kamu tinggali", ("Milikmu di sana: %s. " % mine if not mine.is_empty() else "") + "Semuanya kembali seperti saat kamu pergi.")
+	var km := KLKota.distance(here, _far_city)
+	_section("Berangkat ke %s, %d km" % [data.nama, km])
+	for ride in KLKota.RIDES:
+		var way: Dictionary = KLKota.RIDES[ride]
+		if ride == "mobil" and not "car" in game.state.vehicles:
+			continue
+		var problem: String = game.rantau.problem(_far_city, ride)
+		_row(way.icon, way.nama, "%s • %d jam • energi %d%s" % [_rp(KLKota.fare(ride, km)), KLKota.hours(ride, km), way.lelah, "\n" + problem.trim_prefix("!") if not problem.is_empty() else ""],
+			[["Yakin?" if _sure_ride == ride else "Berangkat", func() -> String: return _leave_for(ride), problem.is_empty()]])
+	_section("Ikut pindah: uang, tabungan, tas, kendaraan, pekerjaan, teman, dan misi. Rumah, tanah, ternak, sawah, dan warung ditinggal dan berhenti sampai kamu pulang. Kontrakan dilepas.")
+
+# Tekan dua kali: sekali untuk melihat akibatnya, sekali untuk berangkat.
+func _leave_for(ride: String) -> String:
+	if _sure_ride != ride:
+		_sure_ride = ride
+		return ""
+	_sure_ride = ""
+	return game.depart(_far_city, ride)
+
 func _phone() -> void:
 	_title.text = "📱 Menu"
 	var grid := GridContainer.new()
@@ -647,7 +695,7 @@ func _phone() -> void:
 	grid.add_theme_constant_override("h_separation", 8)
 	grid.add_theme_constant_override("v_separation", 8)
 	_list.add_child(grid)
-	for entry in [["📋 Misi", "quests"], ["🎒 Tas", "bag"], ["🗺 Peta", "travel"], ["🔨 Bangun", "build"], ["💼 Cari kerja", "jobs"], ["🏪 Usaha", "ventures"], ["🏦 Bank", "bank"], ["🏠 Properti", "property"], ["✉ Pesan", "messages"], ["⭐ Profil", "profile"], ["⚙ Pengaturan", "settings"]]:
+	for entry in [["📋 Misi", "quests"], ["🎒 Tas", "bag"], ["🗺 Peta", "travel"], ["🚗 Merantau", "java"], ["🔨 Bangun", "build"], ["💼 Cari kerja", "jobs"], ["🏪 Usaha", "ventures"], ["🏦 Bank", "bank"], ["🏠 Properti", "property"], ["✉ Pesan", "messages"], ["⭐ Profil", "profile"], ["⚙ Pengaturan", "settings"]]:
 		var b := KLUi.button(entry[0], func(): open(entry[1]), KLUi.PAPER_DARK, KLUi.INK, Vector2(0, 72))
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.add_theme_font_size_override("font_size", 21)
@@ -686,7 +734,7 @@ func _profile() -> void:
 	_row("💼", s.job_title + (" (%s)" % game.career.rank(s.job_id) if s.job_id != "none" else ""), "%d shift selesai" % s.stat("shift"))
 	_row("💰", "Kekayaan %s" % _rp(s.cash + s.bank + game.business.balance()), "Tunai %s • tabungan %s" % [_rp(s.cash), _rp(s.bank)])
 	_row("👍", "Reputasi %d" % s.reputation, "Makin tinggi, makin banyak pelanggan warungmu.")
-	_row("🏠", KLHousingSystem.HOMES[s.home_id].name, "Kenyamanan %d • %d perabot" % [game.housing.comfort(), s.world_flags["furniture"].size()])
+	_row("🏠", KLHousingSystem.home_name(s, s.home_id), "Kenyamanan %d • %d perabot" % [game.housing.comfort(), s.world_flags["furniture"].size()])
 	_row("🙂", "Suasana hati %d%%" % s.mood, "Hasil kerja ×%.2f. Naik dengan makan, tidur, dan hiburan." % game.career.mood_factor(), [], s.mood / 100.0)
 	_row("❤", "Bantuan untuk warga %d" % s.stat("side"), "%d orang sudah jadi teman" % KLQuestSystem.SIDE.keys().filter(func(who): return game.quests.friendship(who) >= 15).size())
 	_row("📈", "Total pendapatan %s" % _rp(s.stat("earned")), "%d panen • %d ikan • %d pelanggan" % [s.stat("harvest"), s.stat("fish"), s.stat("customer")])

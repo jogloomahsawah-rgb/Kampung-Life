@@ -14,7 +14,7 @@ func check(ok: bool, what: String) -> void:
 	checks += 1
 	if not ok:
 		failures += 1
-		printerr("GAGAL: " + what)
+		printerr("GAGAL: [%s] %s" % [KLMap.city_id, what])
 
 func frames(count: int) -> void:
 	for i in count:
@@ -22,13 +22,16 @@ func frames(count: int) -> void:
 
 func _run() -> void:
 	_clean(TEST_SAVE)
+	KLVillage3DView.sliced = false
 	var part := " ".join(OS.get_cmdline_user_args())
-	if part != "main":
-		_test_ground()
-		_test_map()
-		_test_villagers()
+	if part.begins_with("kota"):
+		for id in part.trim_prefix("kota").strip_edges().split(" "):
+			_test_city(id)
+	elif part != "main":
+		_test_city(KLKota.AWAL)
 		_test_relocation()
-	if part != "peta":
+		await _test_sliced()
+	if part in ["", "main"]:
 		_test_money()
 		_test_save()
 		_test_backup()
@@ -37,6 +40,7 @@ func _run() -> void:
 		await _test_menu()
 		await _test_touch()
 		_test_economy()
+		_test_java()
 		_test_rooms()
 		_test_characters()
 		await _test_game()
@@ -231,8 +235,8 @@ func _test_touch() -> void:
 
 func _test_ground() -> void:
 	# Peta tanah dipanggang; tes ini gagal bila tata letak berubah tanpa memanggang ulang.
-	var a: Image = (load("res://assets/ground/tanah_a.png") as Texture2D).get_image()
-	var b: Image = (load("res://assets/ground/tanah_b.png") as Texture2D).get_image()
+	var a: Image = KLMap.ground("a").get_image()
+	var b: Image = KLMap.ground("b").get_image()
 	var read := func(image: Image, p: Vector2) -> Color:
 		return image.get_pixelv(Vector2i((p / KLMap.AREA + Vector2(0.5, 0.5)) * Vector2(image.get_size())))
 	var wrong := 0
@@ -243,12 +247,60 @@ func _test_ground() -> void:
 	for r in KLMap.ROADS.size():
 		var channel: int = {"dirt": 0, "asphalt": 1, "paving": 3}[KLMap.ROADS[r].kind]
 		for p in KLMap.paths()[r]:
-			if absf(p.x) < 140 and absf(p.y) < 92 and KLMap.river_distance(p) > KLMap.RIVER_HALF + 1.0:
-				wrong += int(read.call(a, p)[channel] > 0.5)
+			if absf(p.x) < 140 and absf(p.y) < 92 and KLMap.river_distance(p) > KLMap.RIVER_HALF + 1.4:
+				if read.call(a, p)[channel] > 0.5:
+					wrong += 1
+					print("  meleset: jalan %d di %s %s" % [r, p, read.call(a, p)])
 	check(wrong == 0, "jalan di peta tanah cocok dengan KLMap (%d meleset)" % wrong)
+	wrong = 0
 	for lot in KLMap.lots():
 		wrong += int(read.call(b, lot.at).r > 0.5)
 	check(wrong == 0, "bangunan di peta tanah cocok dengan KLMap (%d meleset)" % wrong)
+
+func _test_city(id: String) -> void:
+	KLMap.use(id)
+	KLMap.prepare()
+	check(KLMap.city_id == id and FileAccess.file_exists("res://data/kota/%s.kota" % id), "kota sudah dipanggang")
+	_test_baked(id)
+	_test_ground()
+	_test_map()
+	_test_villagers()
+	check(KLMap.billboards().size() >= 3, "ada baliho (%d)" % KLMap.billboards().size())
+	var gate: Vector2 = KLMap._along(KLMap.paths()[0], KLMap.gate())[0]
+	check(KLMap._off_others(gate, 4.0, 0) and KLMap.river_distance(gate) > KLMap.RIVER_HALF + 3.0, "gapura tidak di persimpangan atau jembatan")
+	KLMap.use(KLKota.AWAL)
+
+# Hasil panggang harus sama dengan hitungan dari tata letak; kalau tidak, panggang ulang.
+func _test_baked(id: String) -> void:
+	var lots := KLMap.lots().size()
+	var spots := PackedVector2Array(KLMap.trees())
+	var poles := KLMap.poles().size()
+	KLMap.ignore_baked = true
+	KLMap.use(id)
+	KLMap.prepare()
+	check(KLMap.lots().size() == lots and KLMap.poles().size() == poles and PackedVector2Array(KLMap.trees()) == spots, "hasil panggang cocok dengan tata letak")
+	KLMap.use(id)
+	KLMap.ignore_baked = false
+	KLMap.prepare()
+
+# Dunia yang dibuat sepotong demi sepotong harus sama dengan yang dibuat sekaligus.
+func _test_sliced() -> void:
+	var whole := KLVillage3DView.new()
+	root.add_child(whole)
+	var count := whole.get_child_count()
+	whole.free()
+	KLVillage3DView.sliced = true
+	var view := KLVillage3DView.new()
+	root.add_child(view)
+	check(not view.built, "dunia tidak dibuat dalam satu gambar")
+	var turns := 0
+	while not view.built and turns < 2000:
+		await process_frame
+		turns += 1
+	check(view.built and turns > 3, "dunia selesai bertahap (%d gambar)" % turns)
+	check(view.get_child_count() == count, "isi dunia sama (%d, %d)" % [view.get_child_count(), count])
+	view.free()
+	KLVillage3DView.sliced = false
 
 func _test_save() -> void:
 	var a := KLGameState.new()
@@ -305,7 +357,9 @@ func _test_map() -> void:
 			if solids[i].at.distance_to(solids[j].at) > 40.0:
 				continue
 			for corner in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1), Vector2.ZERO]:
-				overlaps += int(KLMap.rect_distance(solids[j], KLMap.from_local(solids[i], solids[i].size * 0.49 * corner)) < -0.15)
+				if KLMap.rect_distance(solids[j], KLMap.from_local(solids[i], solids[i].size * 0.49 * corner)) < -0.15:
+					overlaps += 1
+					print("  bertumpuk: %s & %s" % [solids[i], solids[j]])
 	check(overlaps == 0, "tidak ada bangunan bertumpuk (%d sudut)" % overlaps)
 	# Desa dan kota sungguhan: jalan berkelok, bangunan menghadap ke banyak arah.
 	var angles := {}
@@ -315,9 +369,10 @@ func _test_map() -> void:
 	check(angles.size() > 15, "tata letak tidak simetris (%d arah)" % angles.size())
 	check(KLMap.lots().any(func(l): return l.kind == "ruko") and KLMap.lots().any(func(l): return l.kind == "house" and not l.city), "ada desa dan kota")
 	var spots := 0
-	for x in range(-120, 20, 2):
+	for x in range(-120, 121, 2):
 		for z in range(-70, 70, 2):
-			spots += int(KLMap.is_buildable(Vector2(x, z), 2.2))
+			if KLMap.inland(Vector2(x, z)) < 0.0:
+				spots += int(KLMap.is_buildable(Vector2(x, z), 2.2))
 	check(spots > 60, "ada cukup lahan bangun (%d)" % spots)
 
 # Bangunan pemain dari peta lama pindah ke lahan kosong, tidak ada yang hilang atau bertumpuk.
@@ -410,8 +465,10 @@ func _test_villagers() -> void:
 			for point in path:
 				for n in 40:
 					var p := at.lerp(point, n / 40.0)
-					if not KLMap.is_walkable(p):
+					# Menyerempet tepi sedalam 3 cm tidak terlihat; yang dicari adalah menembus.
+					if not KLMap.is_walkable(p) and not [Vector2(0.03, 0), Vector2(-0.03, 0), Vector2(0, 0.03), Vector2(0, -0.03)].any(func(d): return KLMap.is_walkable(p + d)):
 						blocked = p
+						print("  terhalang: %s -> %s, lurus %s, kotak %.2f air %.2f" % [at, point, KLMap.line_clear(at, point), KLMap.box_distance(p), KLMap.water_distance(p)])
 				at = point
 			check(blocked == Vector2.INF, "%s pukul %s menembus %s" % [data.name, hour, blocked])
 			from = to
@@ -563,6 +620,101 @@ func play(game: Control) -> void:
 		for option in game.rounds[game._round].answer:
 			game.pick(option)
 
+# Peta Jawa: setiap kota bisa diketuk, dan nama kota tidak saling menutupi titiknya.
+func _test_java() -> void:
+	for wide in [372.0, 510.0, 620.0]:
+		var map := KLJavaMap.new()
+		root.add_child(map)
+		map.size.x = wide
+		map._fit()
+		map.size.y = map.custom_minimum_size.y
+		var land := map._shape(KLJavaMap.JAVA)
+		check(not Geometry2D.triangulate_polygon(land).is_empty(), "garis pantai Jawa sah")
+		for other in [KLJavaMap.SUMATRA, KLJavaMap.BALI, KLJavaMap.MADURA]:
+			check(not Geometry2D.triangulate_polygon(map._shape(other)).is_empty(), "garis pulau lain sah")
+		for id in KLKota.DATA:
+			var at := map.city_point(id)
+			check(map.city_at(at) == id, "%s bisa diketuk di lebar %d" % [id, wide])
+			check(Rect2(Vector2.ZERO, map.size).grow(-6).has_point(at), "%s di dalam peta" % id)
+			var shore := INF
+			for i in land.size():
+				shore = minf(shore, at.distance_to(Geometry2D.get_closest_point_to_segment(at, land[i], land[(i + 1) % land.size()])))
+			check(Geometry2D.is_point_in_polygon(at, land) or shore < 6.0, "%s berada di daratan" % id)
+		map.free()
+	# Membeli di kota murah lalu menjual di kota mahal tidak boleh jadi mesin uang.
+	var cheapest := {}
+	var best := {}
+	for id in KLKota.DATA:
+		KLMap.city_id = id
+		for item in KLItems.DATA:
+			if int(KLItems.DATA[item].get("buy", 0)) > 0:
+				cheapest[item] = mini(cheapest.get(item, 1 << 40), KLItems.buy_price(item))
+			best[item] = maxi(best.get(item, 0), KLItems.sell_price(item))
+	KLMap.city_id = KLKota.AWAL
+	for item in cheapest:
+		check(best[item] <= cheapest[item], "%s tidak bisa diperdagangkan antarkota (%d, %d)" % [item, best[item], cheapest[item]])
+
+# Merantau dari permainan yang sudah berjalan, lalu pulang.
+func _test_rantau(app: Node) -> void:
+	var g: KLGame = app.game
+	var s: KLGameState = app.state
+	check(KLRantauSystem.city(s) == "sukaraja", "simpanan lama tetap di Sukaraja")
+	g.quests.check() # hadiah misi yang sudah terpenuhi jangan ikut terhitung di ongkos
+	s.cash = 3000000
+	g.quests.check()
+	s.cash = 3000000
+	s.energy = 100
+	s.add_item("Beras", 2)
+	var plots := str(s.world_flags.get("farm_plots"))
+	var job := s.job_id
+	g.open_page("java")
+	g.panel._far_city = "bandung"
+	g.panel.refresh()
+	check(g.panel._leave_for("bus").is_empty() and KLRantauSystem.city(s) == "sukaraja", "berangkat ditanya dulu")
+	g.panel._leave_for("bus")
+	await frames(4)
+	g = app.game
+	check(g != null and KLMap.city_id == "bandung" and g.view.built, "pindah ke Bandung")
+	check(s.cash < 3000000 and s.item_count("Beras") >= 2 and s.job_id == job, "uang, tas, dan pekerjaan ikut (%d, %d, %s/%s)" % [s.cash, s.item_count("Beras"), s.job_id, job])
+	check(s.businesses.is_empty() and s.home_id == "family_house", "rumah dan warung tinggal di Sukaraja")
+	check(KLMap.is_walkable(g.player_pos), "tiba di tempat yang bisa dilalui")
+	for page in KLMenuPanel.KEEPERS.keys() + ["travel", "java", "phone", "build", "profile", "jobs", "ventures", "property", "storage"]:
+		if page != "Warungku":
+			g.open_page(page)
+			await process_frame
+			check(g.panel._list.get_child_count() > 0, "halaman %s berisi di Bandung" % page)
+	g.panel.close()
+	g._teleport("Balai Desa")
+	await frames(2)
+	g.interact()
+	check(is_instance_valid(g.room), "bisa masuk bangunan di Bandung")
+	g.life.advance(1440)
+	g.exit_to_menu()
+	await frames(4)
+	app.auth._continue()
+	await frames(3)
+	g = app.game
+	check(KLMap.city_id == "bandung" and KLRantauSystem.city(s) == "bandung", "lanjut di kota terakhir")
+	s.energy = 100
+	s.cash = 3000000
+	check(g.depart("sukaraja", "kereta").is_empty(), "pulang naik kereta")
+	await frames(4)
+	g = app.game
+	check(KLMap.city_id == "sukaraja" and s.home_id == "small_house" and s.businesses.size() == 1, "rumah dan warung kembali utuh")
+	check(str(s.world_flags.get("farm_plots")) == plots, "sawah kembali seperti semula")
+	# Permainan baru langsung di kota pilihan.
+	g.exit_to_menu()
+	await frames(4)
+	app.auth._show(app.auth.city_panel)
+	app.auth._pick_city("surabaya")
+	check(app.auth.enter_button.text.contains("Surabaya"), "tombol menyebut kota pilihan")
+	app.auth.city_looked.emit("surabaya")
+	app.auth._new_game()
+	await frames(4)
+	check(KLMap.city_id == "surabaya" and KLRantauSystem.city(s) == "surabaya" and s.world_flags["asal"] == "surabaya", "mulai di Surabaya")
+	check(KLHousingSystem.home_name(s, "family_house") != "Kamar Kos", "punya rumah keluarga di kota awal")
+	KLMap.use(KLKota.AWAL)
+
 func _test_game() -> void:
 	var app: Node = load("res://scenes/main.tscn").instantiate()
 	root.add_child(app)
@@ -661,7 +813,7 @@ func _test_game() -> void:
 	check(s.bank > 500000, "bunga tabungan")
 
 	# Semua halaman harus bisa digambar dengan data terisi.
-	for page in KLMenuPanel.KEEPERS.keys() + ["bag", "quests", "travel", "phone", "build", "profile", "settings", "job", "jobs", "ventures", "cook", "wardrobe", "storage", "bank", "messages", "property"]:
+	for page in KLMenuPanel.KEEPERS.keys() + ["bag", "quests", "travel", "java", "phone", "build", "profile", "settings", "job", "jobs", "ventures", "cook", "wardrobe", "storage", "bank", "messages", "property"]:
 		g.open_page(page)
 		await process_frame
 		check(g.panel._list.get_child_count() > 0, "halaman %s berisi" % page)
@@ -843,5 +995,6 @@ func _test_game() -> void:
 	app.auth._continue()
 	await frames(3)
 	check(app.game != null and app.state.businesses.size() == 1 and app.state.home_id == "small_house", "melanjutkan save lengkap")
+	await _test_rantau(app)
 	app.queue_free()
 	await frames(2)

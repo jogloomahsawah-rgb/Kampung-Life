@@ -79,7 +79,7 @@ func finish_session(id: String, score: float) -> String:
 	if int(project.done) < int(data.sessions):
 		return "Sesi %d/%d selesai." % [project.done, data.sessions]
 	var quality := float(project.score) / int(data.sessions)
-	var pay := int(round(int(data.pay) * (0.6 + 0.5 * quality) / 1000.0)) * 1000
+	var pay := int(round(KLKota.wage(int(data.pay)) * (0.6 + 0.5 * quality) / 1000.0)) * 1000
 	active().erase(project)
 	state.cash += pay
 	state.reputation += 2 if quality >= 0.75 else 1

@@ -6,6 +6,11 @@ class_name KLShopSystem
 const PASAR := ["Benih Padi", "Pupuk", "Umpan", "Pakan Ayam", "Pakan Sapi", "Sayur", "Beras"]
 const MATERIAL := ["Kayu", "Batu", "Semen"]
 const WARUNG := ["Nasi Goreng", "Roti", "Air Mineral"]
+
+# Warung Makan juga menjual makanan khas kotanya.
+static func warung_menu() -> Array:
+	return [KLKota.data().sajian] + WARUNG
+
 const MILL_FEE := 500
 const RECIPES := {
 	"Nasi Goreng": {"needs": {"Beras": 1, "Telur": 1}, "makes": 2},
@@ -20,7 +25,7 @@ func setup(s: KLGameState) -> void:
 	state = s
 
 func buy(item: String, amount: int = 1) -> String:
-	var price := int(KLItems.DATA.get(item, {}).get("buy", 0))
+	var price := KLItems.buy_price(item)
 	if price <= 0 or amount < 1:
 		return "!Barang tidak dijual."
 	var total := price * amount
@@ -32,7 +37,7 @@ func buy(item: String, amount: int = 1) -> String:
 	return "Membeli %d %s." % [amount, item]
 
 func sell(item: String, amount: int) -> String:
-	var price := int(KLItems.DATA.get(item, {}).get("sell", 0))
+	var price := KLItems.sell_price(item)
 	if price <= 0 or amount < 1:
 		return "!Barang ini tidak laku di pasar."
 	if state.item_count(item) < amount:

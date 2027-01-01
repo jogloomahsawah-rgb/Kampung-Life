@@ -2,3 +2,5 @@
 .export/
 build/
 *.tmp
+__pycache__/
+data/kota/*.kota

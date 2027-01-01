@@ -20,8 +20,8 @@ func _ready() -> void:
 		custom_minimum_size = Vector2(0, 300)
 	_material = ShaderMaterial.new()
 	_material.shader = load("res://shaders/map.gdshader")
-	_material.set_shader_parameter("map_a", load("res://assets/ground/tanah_a.png"))
-	_material.set_shader_parameter("map_b", load("res://assets/ground/tanah_b.png"))
+	_material.set_shader_parameter("map_a", KLMap.ground("a"))
+	_material.set_shader_parameter("map_b", KLMap.ground("b"))
 	_material.set_shader_parameter("round_mask", 1.0 if compact else 0.0)
 	_land = ColorRect.new()
 	_land.material = _material
@@ -104,10 +104,14 @@ func _draw_marks() -> void:
 		_marks.draw_circle(at, 12, Color(0.06, 0.08, 0.11, 0.85))
 		_marks.draw_string(font, at + Vector2(-9, 6), icon, HORIZONTAL_ALIGNMENT_LEFT, -1, 15)
 	if not compact:
-		_marks.draw_string_outline(KLUi.title_font(), _point(Vector2(-84, -58)), "DESA SUKAMAJU", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, 6, Color(0, 0, 0, 0.6))
-		_marks.draw_string(KLUi.title_font(), _point(Vector2(-84, -58)), "DESA SUKAMAJU", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, KLUi.GOLD)
-		_marks.draw_string_outline(KLUi.title_font(), _point(Vector2(44, -58)), "KOTA SUKARAJA", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, 6, Color(0, 0, 0, 0.6))
-		_marks.draw_string(KLUi.title_font(), _point(Vector2(44, -58)), "KOTA SUKARAJA", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, KLUi.GOLD)
+		for entry in [[KLKota.village_title(KLMap.city_id), -105.0], [KLKota.city_title(KLMap.city_id), 23.0]]:
+			var wide := KLUi.title_font().get_string_size(entry[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
+			var corner := _point(Vector2(KLMap.CITY_X + float(entry[1]) * KLMap.CITY_SIDE, -58))
+			if KLMap.CITY_SIDE < 0.0:
+				corner.x -= wide
+			corner.x = clampf(corner.x, 4.0, size.x - wide - 4.0)
+			_marks.draw_string_outline(KLUi.title_font(), corner, entry[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, 6, Color(0, 0, 0, 0.6))
+			_marks.draw_string(KLUi.title_font(), corner, entry[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, KLUi.GOLD)
 	var guide: Vector2 = game.outdoor_target()
 	if guide.is_finite():
 		var at := _clamped(_point(guide))

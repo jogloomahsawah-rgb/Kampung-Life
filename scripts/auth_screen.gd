@@ -2,12 +2,20 @@ extends Control
 class_name KLAuthScreen
 
 signal start_requested
+signal city_looked(id: String) # kota yang dilihat pemain, supaya mulai dibangun di belakang menu
 
 var state: KLGameState
 var firebase: KLFirebaseService
 var heading: VBoxContainer
 var home_panel: VBoxContainer
 var new_panel: VBoxContainer
+var city_panel: VBoxContainer
+var city := KLKota.AWAL
+var map: KLJavaMap
+var _card: PanelContainer
+var _city_name: Label
+var _city_about: Label
+var _look_timer: Timer
 var auth_panel: VBoxContainer
 var cloud_panel: VBoxContainer
 var play_button: Button
@@ -42,6 +50,7 @@ func _ready() -> void:
 	firebase.cloud_loaded.connect(_on_cloud_loaded)
 	_build()
 	_show(home_panel)
+	resized.connect(_fit_card)
 
 func _build() -> void:
 	var scroll := ScrollContainer.new()
@@ -55,6 +64,7 @@ func _build() -> void:
 	card.custom_minimum_size.x = 400
 	card.add_theme_stylebox_override("panel", KLUi.edge(KLUi.GOLD, Color(KLUi.PAPER, 0.93), 20))
 	center.add_child(card)
+	_card = card
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 6)
 	card.add_child(box)
@@ -62,7 +72,7 @@ func _build() -> void:
 	var name := KLUi.heading("KAMPUNG LIFE", 40)
 	name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	heading.add_child(name)
-	_centered(heading, "Dari Desa Sukamaju ke Kota Sukaraja.", 17, KLUi.MUTED)
+	_centered(heading, "Dari desa kecil, merantau keliling Pulau Jawa.", 17, KLUi.MUTED)
 
 	home_panel = _group(box)
 	if state.has_save():
@@ -81,8 +91,6 @@ func _build() -> void:
 	_centered(home_panel, "Versi %s" % ProjectSettings.get_setting("application/config/version"), 13, KLUi.MUTED)
 
 	new_panel = _group(box)
-	replace_warning = KLUi.label("", 15, KLUi.RED, true)
-	new_panel.add_child(replace_warning)
 	var identity := HBoxContainer.new()
 	new_panel.add_child(identity)
 	name_input = _line(identity, "Nama karaktermu")
@@ -98,8 +106,32 @@ func _build() -> void:
 	gender_select.item_selected.connect(func(index):
 		look_editor.female = index == 1
 		look_editor.refresh())
-	enter_button = _add(new_panel, "Masuk ke desa", _enter)
+	_add(new_panel, "Lanjut: pilih kota", func(): _show(city_panel))
 	_add(new_panel, "Kembali", func(): _show(home_panel), KLUi.PAPER_DARK)
+
+	city_panel = _group(box)
+	_centered(city_panel, "Mau mulai hidup di mana?", 21, KLUi.INK)
+	map = KLJavaMap.new()
+	map.picked.connect(_pick_city)
+	city_panel.add_child(map)
+	_city_name = KLUi.label("", 19, KLUi.GOLD, true)
+	city_panel.add_child(_city_name)
+	_city_about = KLUi.label("", 15, KLUi.INK, true)
+	_city_about.custom_minimum_size.y = 62
+	city_panel.add_child(_city_about)
+	replace_warning = KLUi.label("", 15, KLUi.RED, true)
+	city_panel.add_child(replace_warning)
+	var choices := HBoxContainer.new()
+	choices.add_theme_constant_override("separation", 9)
+	city_panel.add_child(choices)
+	_add(choices, "Kembali", func(): _show(new_panel), KLUi.PAPER_DARK)
+	enter_button = _add(choices, "", _enter)
+	enter_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_look_timer = Timer.new()
+	_look_timer.one_shot = true
+	_look_timer.wait_time = 0.7
+	_look_timer.timeout.connect(func(): city_looked.emit(city))
+	add_child(_look_timer)
 
 	auth_panel = _group(box)
 	email_input = _line(auth_panel, "Alamat email")
@@ -142,24 +174,42 @@ func _line(parent: Control, placeholder: String) -> LineEdit:
 	parent.add_child(l)
 	return l
 
+# Peta Jawa memakai lebar layar, juga setelah HP diputar.
+func _fit_card() -> void:
+	_card.custom_minimum_size.x = minf(620.0 if city_panel.visible else 400.0, size.x - 24.0)
+
 func _show(target: Control) -> void:
-	for group in [home_panel, new_panel, auth_panel, cloud_panel]:
+	for group in [home_panel, new_panel, city_panel, auth_panel, cloud_panel]:
 		group.visible = group == target
-	heading.visible = target != new_panel # beri ruang untuk pembuat karakter
+	heading.visible = not target in [new_panel, city_panel] # beri ruang untuk pembuat karakter dan peta
+	_fit_card()
 	status_label.text = ""
 	_sure = false
 	account_label.visible = not state.uid.is_empty()
 	account_label.text = "Masuk sebagai %s" % state.email
-	enter_button.text = "Masuk ke desa"
+	_pick_city(city)
+	if target != city_panel:
+		_look_timer.stop()
 	replace_warning.visible = state.has_save()
 	replace_warning.text = "Di perangkat ini sudah ada permainan. Kamu akan ditanya sekali lagi sebelum menggantinya."
+
+func _pick_city(id: String) -> void:
+	city = id
+	map.select(id)
+	var data := KLKota.data(id)
+	_city_name.text = "%s, %s" % [data.nama, data.prov]
+	_city_about.text = "%s\n%s" % [data.ciri, KLJavaMap.facts(id)]
+	enter_button.text = "Mulai di %s" % data.nama
+	_sure = false
+	if city_panel.visible:
+		_look_timer.start()
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST and home_panel != null:
 		if home_panel.visible:
 			get_tree().quit()
 		else:
-			_show(home_panel)
+			_show(new_panel if city_panel.visible else home_panel)
 
 func _say(text: String, color := KLUi.MUTED) -> void:
 	status_label.text = text
@@ -197,6 +247,8 @@ func _new_game() -> void:
 	state.player_name = typed if not typed.is_empty() else "Warga Baru"
 	state.gender = gender_select.get_item_text(gender_select.selected)
 	state.world_flags["look"] = look_editor.look.duplicate()
+	state.world_flags["kota"] = city
+	state.world_flags["asal"] = city
 	state.save_local()
 	start_requested.emit()
 

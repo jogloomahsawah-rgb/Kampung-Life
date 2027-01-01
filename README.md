@@ -1,10 +1,11 @@
 # KAMPUNG LIFE
 **Bangun hidupmu, mulai dari desa.**
 
-Simulasi kehidupan 3D dari sudut pandang orang ketiga: Desa Sukamaju dan Kota Sukaraja. Godot 4.7.2 / GDScript, renderer Compatibility, untuk web dan HP.
+Simulasi kehidupan 3D dari sudut pandang orang ketiga, di 11 kota Pulau Jawa. Godot 4.7.2 / GDScript, renderer Compatibility, untuk web dan HP.
 
 ## Isi permainan
-- Desa dan kota yang tersambung: 18 jalan berkelok, sungai dan jembatan, gang kampung dan sawah di barat; ruko, mal, alun-alun, pasar, dan jalur kereta layang di timur. 15 lokasi bisa didatangi.
+- Peta Pulau Jawa: pilih kota awal (Serang, Jakarta, Bandung, Cirebon, Sukaraja, Semarang, Yogyakarta, Solo, Surabaya, Malang, Banyuwangi), lalu merantau dengan bus, kereta, atau mobil sendiri. Tiap kota punya desa, tata letak, upah, harga, cuaca, dan makanan khasnya sendiri. Uang, tas, kendaraan, pekerjaan, dan misi ikut pindah; rumah, sawah, ternak, dan warung menunggu di kotanya.
+- Di tiap kota, desa dan kota yang tersambung: jalan berkelok, sungai dan jembatan, gang kampung dan sawah di barat; ruko, mal, alun-alun, pasar, dan jalur kereta layang di timur. 15 lokasi bisa didatangi.
 - 22 misi utama berurutan dengan panah pemandu, 3 tugas harian, 18 misi sampingan dari warga, 6 misi wirausaha, dan 4 misi khusus untuk tiap pekerjaan.
 - 10 pekerjaan tetap yang tinggal dilamar (toko, restoran, tani, ternak, masjid, giling, kurir, bengkel, guru, staf desa), dengan jenjang Magang sampai Manajer.
 - 11 kerja lepas per proyek: tawaran berganti tiap hari, dikerjakan beberapa sesi, ada tenggat.
@@ -43,7 +44,9 @@ CI menjalankan tes yang sama dan menolak build bila ada error GDScript. Push ke 
 - `scripts/app.gd` – awal aplikasi dan menu; `scripts/main.gd` – gerak, aksi, penghubung sistem.
 - `scripts/game_state.gd` – seluruh data pemain dan save.
 - `scripts/*_system.gd` – aturan per fitur. Mengembalikan pesan; awalan `!` berarti gagal.
-- `shaders/` – tanah, air, rumput, dan permukaan benda. `assets/ground/tanah_*.png` dipanggang dari tata letak desa: jalankan ulang `tools/bake_ground.gd` setiap kali `village_map.gd` berubah.
+- `shaders/` – tanah, air, rumput, dan permukaan benda. `assets/ground/tanah_*.png` adalah tanah Sukaraja, dibuat oleh `tools/bake_ground.gd`.
+- `scripts/kota.gd` – data 11 kota (upah, harga, cuaca, nama tempat); `data/kota/*.json` – tata letaknya, dibuat oleh `tools/rancang_kota.py`. `scripts/rantau_system.gd` – aturan pindah kota; `scripts/java_map.gd` – gambar peta Jawa.
+- `tools/panggang.sh` – menghitung tanah dan letak bangunan tiap kota di muka (`data/kota/*.kota`, tidak disimpan di repo) supaya kota cepat terbuka. CI menjalankannya sendiri. `tools/foto.gd` memotret layar untuk memeriksa tampilan; jalankan workflow dengan pilihan *foto*.
 - `web/` – halaman muat, service worker offline, ikon, dan kebijakan privasi.
 - `scripts/interior.gd` – ruangan dan titik interaksi; `scripts/villagers.gd` – jadwal warga dan lalu lintas; `scripts/character.gd` – penampilan dan pose.
 - `tools/build_android.sh` – membuat APK uji (lihat isinya untuk kebutuhan dan kunci rilis).

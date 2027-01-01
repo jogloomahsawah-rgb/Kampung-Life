@@ -65,6 +65,7 @@ body {
 #status p { margin: 0 0 22px; font-weight: 600; color: #2f4a29; }
 
 #status-progress, #status-notice { display: none; }
+#status-tip { margin-top: 14px; font-size: 14px; color: #2f4a29; }
 
 #status-progress {
 	appearance: none;
@@ -109,6 +110,7 @@ body {
 			<h1>Kampung Life</h1>
 			<p id="status-text">Memuat desa…</p>
 			<progress id="status-progress"></progress>
+			<small id="status-tip" hidden>Pertama kali agak lama. Berikutnya jauh lebih cepat.</small>
 			<div id="status-notice"></div>
 		</div>
 
@@ -202,6 +204,7 @@ const engine = new Engine(GODOT_CONFIG);
 		}
 	} else {
 		setStatusMode('progress');
+		document.getElementById('status-tip').hidden = !('serviceWorker' in navigator) || navigator.serviceWorker.controller !== null;
 		engine.startGame({
 			'onProgress': function (current, total) {
 				if (current > 0 && total > 0) {

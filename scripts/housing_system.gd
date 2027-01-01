@@ -16,6 +16,7 @@ const FURNITURE := {
 	"fridge": {"name": "Kulkas", "icon": "🧊", "price": 2500000, "comfort": 2}
 }
 const BILL_DAYS := 7
+const KOS := 40000 # kamar kos mingguan di perantauan
 
 var state: KLGameState
 
@@ -38,21 +39,37 @@ func buy_home(id: String) -> String:
 		return "!Kamu sudah tinggal di sini."
 	var home: Dictionary = HOMES[id]
 	if int(home.price) > 0 and not id in state.owned_properties:
-		if state.cash < int(home.price):
-			return "!Uang kurang. Butuh %s." % KLGameState.money(home.price)
-		state.cash -= int(home.price)
+		if state.cash < price(id):
+			return "!Uang kurang. Butuh %s." % KLGameState.money(price(id))
+		state.cash -= price(id)
 		state.owned_properties.append(id)
 		state.reputation += 5
 		state.record("home")
 	state.home_id = id
 	state.world_flags["rented"] = ""
-	return "Sekarang kamu tinggal di %s." % home.name
+	return "Sekarang kamu tinggal di %s." % home_name(state, id)
+
+# Di perantauan belum ada rumah keluarga: pemain mulai dari kamar kos.
+func kos() -> bool:
+	return state.home_id == "family_house" and away(state)
+
+static func away(s: KLGameState) -> bool:
+	return KLRantauSystem.city(s) != str(s.world_flags.get("asal", KLKota.AWAL))
+
+static func home_name(s: KLGameState, id: String) -> String:
+	return "Kamar Kos" if id == "family_house" and away(s) else str(HOMES[id].name)
+
+func price(id: String) -> int:
+	return KLKota.cost(int(HOMES[id].price))
+
+func rent_price(id: String) -> int:
+	return KLKota.cost(int(HOMES[id].get("rent", 0)))
 
 func renting() -> bool:
 	return str(state.world_flags.get("rented", "")) == state.home_id
 
 func rent_home(id: String) -> String:
-	var rent := int(HOMES.get(id, {}).get("rent", 0))
+	var rent := rent_price(id) if HOMES.has(id) else 0
 	if rent <= 0 or id in state.owned_properties or id == state.home_id:
 		return "!Rumah ini tidak bisa disewa."
 	if state.cash < rent:
@@ -69,6 +86,8 @@ func upgrade_cost() -> int:
 func upgrade_home() -> String:
 	if renting():
 		return "!Rumah sewa tidak bisa direnovasi."
+	if kos():
+		return "!Kamar kos tidak bisa direnovasi. Beli rumah dulu."
 	var home: Dictionary = HOMES[state.home_id]
 	if home_level(state.home_id) >= int(home.max_level):
 		return "!Rumah sudah level maksimal."
@@ -107,23 +126,23 @@ func buy_furniture(id: String) -> String:
 
 # Listrik dan air, dibayar otomatis tiap Senin pagi.
 func bill() -> int:
-	return 10000 + int(HOMES[state.home_id].comfort) * 10000 + state.world_flags["furniture"].size() * 3000
+	return 10000 + int(HOMES[state.home_id].comfort) * 10000 + state.world_flags["furniture"].size() * 3000 + (KLKota.cost(KOS) if kos() else 0)
 
 func on_new_day() -> void:
 	if state.day <= 1 or (state.day - 1) % BILL_DAYS != 0:
 		return
 	if renting():
-		var rent := int(HOMES[state.home_id].rent)
+		var rent := rent_price(state.home_id)
 		if state.cash >= rent:
 			state.cash -= rent
 			state.toast.emit("Sewa rumah minggu ini: %s." % KLGameState.money(rent))
 		else:
 			state.home_id = "family_house"
 			state.world_flags["rented"] = ""
-			state.toast.emit("!Sewa tidak terbayar. Kamu kembali ke Rumah Keluarga.")
+			state.toast.emit("!Sewa tidak terbayar. Kamu kembali ke %s." % home_name(state, "family_house"))
 	var paid := mini(bill(), state.cash)
 	state.cash -= paid
-	state.toast.emit("Tagihan listrik & air mingguan: %s." % KLGameState.money(paid))
+	state.toast.emit(("Kos, listrik & air minggu ini: %s." if kos() else "Tagihan listrik & air mingguan: %s.") % KLGameState.money(paid))
 
 func sleep_energy() -> int:
 	return mini(100, 75 + comfort() * 5)

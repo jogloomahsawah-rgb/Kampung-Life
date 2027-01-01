@@ -24,7 +24,7 @@ func _initialize() -> void:
 	KLMap.prepare()
 	var trails := []
 	for data in KLMap.PLACES.values() + KLMap.HOMES + KLMap.lots():
-		if data.at.x < KLMap.CITY_X:
+		if not KLMap.in_city(data.at):
 			var door := KLMap.door(data) - KLMap.facing(data.yaw) * 1.4
 			trails.append([door, _nearest_road(door)])
 	var part := int(args[0])
@@ -54,7 +54,7 @@ func _initialize() -> void:
 			for i in KLFarmSystem.PLOTS.size():
 				paddy = minf(paddy, KLMap.rect_distance({"at": KLMap.plot_center(i), "yaw": 0.0, "size": KLMap.PLOT_SIZE}, p))
 			var park := KLMap.rect_distance(KLMap.PARK, p)
-			var town := maxf(KLMap.CITY_X + 1.5 - p.x, -park)
+			var town := maxf(1.5 - KLMap.inland(p), -park)
 			# Jalan setapak menyilang alun-alun.
 			var q := p - (KLMap.PARK.at as Vector2)
 			if park < 0.0:
