@@ -15,7 +15,7 @@ Simulasi kehidupan 3D dari sudut pandang orang ketiga: Desa Sukamaju dan Kota Su
 - Pertemanan dengan warga, hadiah, perabot rumah, dan tagihan mingguan.
 - Bertani, beternak, memancing, menggiling padi, menabung, membangun, punya rumah, dan kendaraan.
 - Siang-malam, hujan, kebutuhan (energi, lapar, haus, sehat, suasana hati), dan biaya puskesmas kalau pingsan.
-- Simpan otomatis di perangkat; akun dan simpan cloud opsional.
+- Simpan otomatis di perangkat; akun dan simpan cloud opsional. Permainan sebelumnya disimpan sebagai cadangan saat memulai yang baru.
 
 ## Kontrol
 | | HP | Komputer |
@@ -36,6 +36,8 @@ godot --headless --path . --fixed-fps 60 --script res://tests/run_tests.gd
 ```
 
 CI menjalankan tes yang sama dan menolak build bila ada error GDScript. Push ke `main` otomatis memasang versi baru ke GitHub Pages (lihat `docs/WEB_BUILD.md`).
+
+`upload-termux.sh` mengunggah hasil ekstrak zip lewat Termux. Skrip ini menolak zip yang versinya (`config/version` di `project.godot`) tidak lebih baru daripada yang sudah di GitHub, dan menunjukkan ringkasan sebelum mengirim.
 
 ## Struktur
 - `scripts/app.gd` – awal aplikasi dan menu; `scripts/main.gd` – gerak, aksi, penghubung sistem.

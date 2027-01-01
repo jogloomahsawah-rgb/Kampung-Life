@@ -18,6 +18,9 @@ var uid := ""
 var email := ""
 var id_token := ""
 var refresh_token := ""
+# Waktu simpan cloud terakhir yang cocok dengan permainan ini. Kosong = belum pernah.
+var cloud_stamp := ""
+var cloud_note := "" # hasil simpan cloud terakhir, untuk ditampilkan saja
 
 var player_name := "Warga Baru"
 var gender := "Laki-laki"
@@ -77,6 +80,8 @@ func reset() -> void:
 	world_flags = {}
 	stats = {}
 	position = Vector2.INF
+	cloud_stamp = ""
+	cloud_note = ""
 
 func to_dict() -> Dictionary:
 	var d := {
@@ -89,7 +94,7 @@ func to_dict() -> Dictionary:
 		"ownedProperties": owned_properties, "vehicles": vehicles,
 		"inventory": inventory, "businesses": businesses,
 		"businessStock": business_stock, "worldFlags": world_flags,
-		"stats": stats
+		"stats": stats, "cloudStamp": cloud_stamp
 	}
 	if position.is_finite():
 		d["position"] = [position.x, position.y]
@@ -115,6 +120,7 @@ func from_dict(d: Dictionary) -> void:
 	job_id = str(d.get("jobId", job_id))
 	job_title = str(d.get("jobTitle", job_title))
 	home_id = str(d.get("homeId", home_id))
+	cloud_stamp = str(d.get("cloudStamp", ""))
 	for value in _array(d.get("ownedProperties")):
 		owned_properties.append(str(value))
 	for value in _array(d.get("vehicles")):
@@ -183,6 +189,66 @@ func load_local() -> bool:
 		return false
 	from_dict(data)
 	return true
+
+# --- Cadangan permainan sebelumnya ------------------------------------------
+# Terpisah dari ".bak", karena ".bak" ikut tertimpa pada simpan otomatis berikutnya.
+
+func read_archive() -> Dictionary:
+	return _read(save_path + ".lama")
+
+# Dipanggil sebelum permainan di perangkat diganti. false = cadangan gagal ditulis.
+func archive_save() -> bool:
+	return not will_archive() or _write(save_path + ".lama", read_local())
+
+# Permainan yang baru dimulai tidak boleh menggusur cadangan yang lebih berharga.
+func will_archive() -> bool:
+	var data := read_local()
+	return not data.is_empty() and (int(data.get("day", 1)) > 1 or read_archive().is_empty())
+
+# Menukar permainan sekarang dengan cadangan, jadi keduanya tetap ada.
+func restore_archive() -> bool:
+	var old := read_archive()
+	if old.is_empty():
+		return false
+	var current := read_local()
+	from_dict(old)
+	if not save_local():
+		return false
+	if current.is_empty():
+		DirAccess.remove_absolute(save_path + ".lama")
+		return true
+	return _write(save_path + ".lama", current)
+
+func _write(path: String, data: Dictionary) -> bool:
+	var f := FileAccess.open(path + ".new", FileAccess.WRITE)
+	if f == null:
+		return false
+	var stored := f.store_string(JSON.stringify(data))
+	f.close()
+	return stored and DirAccess.rename_absolute(path + ".new", path) == OK
+
+# --- Ingat login ---------------------------------------------------------------
+# Di berkas sendiri, supaya tanda login tidak pernah ikut terunggah bersama save.
+
+func save_login() -> void:
+	_write(save_path + ".login", {"uid": uid, "email": email, "refreshToken": refresh_token})
+
+func load_login() -> void:
+	var data := _read(save_path + ".login")
+	if str(data.get("uid", "")).is_empty() or str(data.get("refreshToken", "")).is_empty():
+		return
+	uid = str(data.uid)
+	email = str(data.get("email", ""))
+	refresh_token = str(data.refreshToken)
+
+func forget_login() -> void:
+	uid = ""
+	email = ""
+	id_token = ""
+	refresh_token = ""
+	cloud_note = ""
+	if FileAccess.file_exists(save_path + ".login"):
+		DirAccess.remove_absolute(save_path + ".login")
 
 # --- Pembantu -------------------------------------------------------------
 

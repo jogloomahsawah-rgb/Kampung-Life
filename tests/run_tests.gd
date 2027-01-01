@@ -21,7 +21,7 @@ func frames(count: int) -> void:
 		await process_frame
 
 func _run() -> void:
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SAVE))
+	_clean(TEST_SAVE)
 	var part := " ".join(OS.get_cmdline_user_args())
 	if part != "main":
 		_test_ground()
@@ -32,15 +32,24 @@ func _run() -> void:
 		_test_money()
 		_test_save()
 		_test_backup()
+		_test_archive()
+		_test_login()
+		await _test_menu()
+		await _test_touch()
 		_test_economy()
 		_test_rooms()
 		_test_characters()
 		await _test_game()
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SAVE))
+	_clean(TEST_SAVE)
 	print("%d pemeriksaan, %d gagal" % [checks, failures])
 	if failures == 0:
 		print("SEMUA TES LULUS")
 	quit(1 if failures > 0 else 0)
+
+func _clean(path: String) -> void:
+	for ending in ["", ".bak", ".new", ".lama", ".lama.new", ".login", ".login.new"]:
+		if FileAccess.file_exists(path + ending):
+			DirAccess.remove_absolute(path + ending)
 
 func _test_money() -> void:
 	check(KLGameState.money(1250000) == "Rp1.250.000", "format jutaan")
@@ -63,6 +72,163 @@ func _test_backup() -> void:
 	for ending in ["", ".bak"]:
 		DirAccess.remove_absolute(a.save_path + ending)
 	a.free()
+
+func _test_archive() -> void:
+	const PATH := "user://test_archive.json"
+	_clean(PATH)
+	var a := KLGameState.new()
+	a.save_path = PATH
+	a.day = 50
+	a.cash = 777
+	a.cloud_stamp = "waktu-50"
+	a.save_local()
+	check(a.archive_save(), "cadangan ditulis")
+	a.reset()
+	check(a.cloud_stamp.is_empty(), "permainan baru tidak dianggap sama dengan isi cloud")
+	for i in 5:
+		a.save_local()
+	check(int(a.read_archive().day) == 50, "simpan otomatis tidak menimpa cadangan")
+	a.archive_save()
+	check(int(a.read_archive().day) == 50, "permainan hari pertama tidak menggusur cadangan")
+	check(a.restore_archive() and a.day == 50 and a.cash == 777 and a.cloud_stamp == "waktu-50", "permainan sebelumnya kembali utuh")
+	check(int(a.read_local().day) == 50 and int(a.read_archive().day) == 1, "pemulihan menukar, tidak menghapus")
+	_clean(PATH)
+	check(a.archive_save() and not a.restore_archive(), "tanpa save: tidak ada cadangan")
+	a.free()
+
+func _test_login() -> void:
+	const PATH := "user://test_login.json"
+	_clean(PATH)
+	var a := KLGameState.new()
+	a.save_path = PATH
+	a.uid = "u1"
+	a.email = "a@contoh.id"
+	a.refresh_token = "rahasia"
+	a.save_login()
+	check(not JSON.stringify(a.to_dict()).contains("rahasia"), "tanda login tidak ikut dalam save")
+	var b := KLGameState.new()
+	b.save_path = PATH
+	b.load_login()
+	check(b.uid == "u1" and b.email == "a@contoh.id" and b.refresh_token == "rahasia", "login diingat setelah aplikasi dibuka ulang")
+	b.reset()
+	check(b.uid == "u1", "permainan baru tidak mengeluarkan akun")
+	b.forget_login()
+	var c := KLGameState.new()
+	c.save_path = PATH
+	c.load_login()
+	check(c.uid.is_empty() and c.refresh_token.is_empty(), "logout menghapus login dari perangkat")
+	check(KLFirebaseService.precondition("") == "?currentDocument.exists=false", "cloud kosong: hanya boleh membuat baru")
+	check(KLFirebaseService.precondition("2027-01-01T00:00:00.123456Z") == "?currentDocument.updateTime=2027-01-01T00%3A00%3A00.123456Z", "cloud hanya ditimpa bila belum berubah")
+	check(KLFirebaseService.is_conflict({"code": 400, "data": {"error": {"status": "FAILED_PRECONDITION"}}}), "cloud yang berubah dikenali")
+	check(not KLFirebaseService.is_conflict({"code": 403, "data": {"error": {"status": "PERMISSION_DENIED"}}}) and not KLFirebaseService.is_conflict({"code": 0, "data": {}}), "gagal lain bukan bentrok")
+	for s in [a, b, c]:
+		s.free()
+	_clean(PATH)
+
+func _test_menu() -> void:
+	const PATH := "user://test_menu.json"
+	_clean(PATH)
+	var s := KLGameState.new()
+	s.save_path = PATH
+	s.player_name = "Lama"
+	s.day = 50
+	s.save_local()
+	var auth := KLAuthScreen.new()
+	auth.setup(s)
+	var started := [0]
+	auth.start_requested.connect(func(): started[0] += 1)
+	root.add_child(auth)
+	await frames(2)
+	auth._show(auth.new_panel)
+	auth.enter_button.pressed.emit()
+	check(started[0] == 0 and int(s.read_local().day) == 50, "tekan pertama belum mengganti permainan lama")
+	check(auth.replace_warning.text.contains("Lama") and auth.replace_warning.text.contains("50"), "konfirmasi menyebut permainan yang diganti")
+	auth._show(auth.home_panel)
+	auth._show(auth.new_panel)
+	auth.enter_button.pressed.emit()
+	check(started[0] == 0, "konfirmasi diulang setelah kembali")
+	auth.enter_button.pressed.emit()
+	check(started[0] == 1 and int(s.read_local().day) == 1 and int(s.read_archive().day) == 50, "tekan kedua mulai baru, yang lama jadi cadangan")
+	# Cloud: pilihan pemain menentukan isi cloud mana yang boleh ditimpa.
+	s.uid = "u1"
+	s.email = "a@contoh.id"
+	auth.firebase.loaded_stamp = "waktu-cloud"
+	auth._show(auth.home_panel)
+	check(auth.account_label.visible, "menu menunjukkan akun yang masuk")
+	auth._on_cloud_loaded({"day": 9})
+	check(auth.home_panel.visible, "jawaban cloud yang terlambat tidak memindahkan halaman")
+	auth._show(auth.cloud_panel)
+	auth._on_cloud_loaded({"day": 9})
+	check(s.cloud_stamp.is_empty(), "melihat cloud saja belum mengizinkan menimpanya")
+	auth._use_device(true)
+	check(s.cloud_stamp == "waktu-cloud" and str(s.read_local().cloudStamp) == "waktu-cloud", "memilih perangkat mengizinkan cloud ditimpa")
+	s.forget_login()
+	auth._on_cloud_unavailable("x")
+	check(auth.auth_panel.visible, "sesi berakhir kembali ke halaman masuk")
+	auth.queue_free()
+	await frames(2)
+	s.free()
+	_clean(PATH)
+
+# Kirim sentuhan lewat jalur masukan asli, termasuk klik tiruan dari jari pertama.
+func touch(finger: int, at: Vector2, down: bool) -> void:
+	var event := InputEventScreenTouch.new()
+	event.index = finger
+	event.position = root.get_final_transform() * at
+	event.pressed = down
+	Input.parse_input_event(event)
+	Input.flush_buffered_events()
+	await frames(2)
+
+func _test_touch() -> void:
+	var controls := KLMobileControls.new()
+	root.add_child(controls)
+	var hud := KLHudUI.new()
+	root.add_child(hud)
+	hud.set_touch(true)
+	hud.set_action("Masuk")
+	var plain := Button.new() # pembanding: tombol bawaan Godot
+	plain.position = Vector2(500, 300)
+	plain.size = Vector2(100, 60)
+	hud.add_child(plain)
+	var count := {"aksi": 0, "biasa": 0, "halaman": 0}
+	hud.action_pressed.connect(func(): count.aksi += 1)
+	hud.open_page.connect(func(_page): count.halaman += 1)
+	plain.pressed.connect(func(): count.biasa += 1)
+	await frames(3)
+	var action := hud.action_button.get_global_rect().get_center()
+	var run := hud.run_button.get_global_rect().get_center()
+	# Satu jari: tepat satu kali, bukan dua.
+	await touch(0, action, true)
+	await touch(0, action, false)
+	check(count.aksi == 1, "satu ketukan = satu aksi (%d)" % count.aksi)
+	# Jempol kiri di joystick, jempol kanan di tombol.
+	var stick := Vector2(100, controls.size.y - 100)
+	await touch(0, stick, true)
+	check(controls._touch == 0, "joystick dipegang jari pertama")
+	await touch(1, plain.get_global_rect().get_center(), true)
+	await touch(1, plain.get_global_rect().get_center(), false)
+	print("Pembanding: tombol bawaan saat joystick ditahan tertekan %d kali" % count.biasa)
+	await touch(1, action, true)
+	check(controls._look == -1, "menekan tombol tidak memutar kamera")
+	await touch(1, action, false)
+	check(count.aksi == 2, "tombol aksi jalan saat joystick ditahan")
+	await touch(1, run, true)
+	await touch(1, run, false)
+	check(hud.run_button.button_pressed, "tombol lari jalan saat joystick ditahan")
+	var bag: Control = hud.find_child("bag", true, false)
+	await touch(1, bag.get_global_rect().get_center(), true)
+	await touch(1, bag.get_global_rect().get_center(), false)
+	check(count.halaman == 1, "tombol tas jalan saat joystick ditahan")
+	await touch(1, action, true)
+	await touch(1, Vector2(500, 200), false)
+	check(count.aksi == 2, "jari digeser keluar membatalkan aksi")
+	check(controls._touch == 0, "joystick tetap dipegang")
+	await touch(0, stick, false)
+	check(controls.move_vector == Vector2.ZERO, "joystick dilepas")
+	hud.queue_free()
+	controls.queue_free()
+	await frames(2)
 
 func _test_ground() -> void:
 	# Peta tanah dipanggang; tes ini gagal bila tata letak berubah tanpa memanggang ulang.

@@ -494,10 +494,7 @@ func set_look(look: Dictionary) -> void:
 	view.dress()
 
 func logout() -> String:
-	state.uid = ""
-	state.email = ""
-	state.id_token = ""
-	state.refresh_token = ""
+	state.forget_login()
 	firebase.restore(state)
 	return "Keluar dari akun. Permainan di perangkat ini tetap aman."
 

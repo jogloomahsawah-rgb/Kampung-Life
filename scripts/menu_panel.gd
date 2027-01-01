@@ -654,7 +654,10 @@ func _phone() -> void:
 		grid.add_child(b)
 	_row("💾", "Simpan permainan", "Tersimpan otomatis tiap 30 detik di perangkat ini.", [["Simpan", game.save_now]])
 	if not game.state.uid.is_empty():
-		_row("☁", "Simpan ke cloud", game.state.email, [["Unggah", game.save_cloud]])
+		var note: String = game.state.cloud_note
+		_row("☁", "Simpan ke cloud", game.state.email + "\n" + (note if not note.is_empty() else "Terunggah otomatis setiap kamu tidur di rumah."), [["Unggah", game.save_cloud]])
+	else:
+		_row("☁", "Simpan cloud tidak aktif", "Kemajuan hanya ada di perangkat ini. Masuk lewat Menu utama, lalu Akun & simpan cloud.")
 	if not game.state.uid.is_empty():
 		_row("🔒", "Keluar akun", "Save di perangkat ini tetap ada.", [["Logout", game.logout]])
 	_row("🚪", "Menu utama", "Permainan disimpan dulu.", [["Keluar", game.exit_to_menu]])

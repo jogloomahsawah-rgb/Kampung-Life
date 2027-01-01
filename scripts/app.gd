@@ -14,6 +14,7 @@ func _ready() -> void:
 	state = KLGameState.new()
 	state.name = "GameState"
 	add_child(state)
+	state.load_login()
 	add_child(KLSfx.new())
 	get_window().size_changed.connect(_fit_window)
 	_fit_window()

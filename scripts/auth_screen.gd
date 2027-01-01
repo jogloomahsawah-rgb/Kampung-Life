@@ -17,6 +17,10 @@ var look_editor: KLLookEditor
 var email_input: LineEdit
 var password_input: LineEdit
 var status_label: Label
+var enter_button: Button
+var account_label: Label
+var replace_warning: Label
+var _sure := false # tekan kedua sebelum permainan lama diganti
 var _cloud_data := {}
 var _account_buttons: Array[Button] = []
 
@@ -28,6 +32,7 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	firebase = KLFirebaseService.new()
 	add_child(firebase)
+	firebase.restore(state)
 	firebase.auth_success.connect(_on_auth_success)
 	firebase.auth_error.connect(_on_error)
 	firebase.cloud_error.connect(_on_cloud_unavailable)
@@ -65,14 +70,19 @@ func _build() -> void:
 		_add(home_panel, "Permainan baru", func(): _show(new_panel), KLUi.PAPER_DARK)
 	else:
 		play_button = _add(home_panel, "▶ Mulai bermain", func(): _show(new_panel))
-	_add(home_panel, "☁ Akun & simpan cloud", func(): _show(auth_panel), KLUi.PAPER_DARK)
-
+	var old := state.read_archive()
+	if not old.is_empty():
+		_add(home_panel, "↩ Kembali ke permainan sebelumnya (hari %d)" % int(old.get("day", 1)), _restore, KLUi.PAPER_DARK).add_theme_font_size_override("font_size", 16)
+	_add(home_panel, "☁ Akun & simpan cloud", _open_account, KLUi.PAPER_DARK)
+	account_label = KLUi.label("", 13, KLUi.MUTED)
+	account_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	home_panel.add_child(account_label)
 	_add(home_panel, "Kebijakan privasi", func(): OS.shell_open(KLSettings.PRIVACY_URL), KLUi.PAPER_DARK)
 	_centered(home_panel, "Versi %s" % ProjectSettings.get_setting("application/config/version"), 13, KLUi.MUTED)
 
 	new_panel = _group(box)
-	if state.has_save():
-		new_panel.add_child(KLUi.label("Permainan lama di perangkat ini akan ditimpa.", 15, KLUi.RED, true))
+	replace_warning = KLUi.label("", 15, KLUi.RED, true)
+	new_panel.add_child(replace_warning)
 	var identity := HBoxContainer.new()
 	new_panel.add_child(identity)
 	name_input = _line(identity, "Nama karaktermu")
@@ -88,7 +98,7 @@ func _build() -> void:
 	gender_select.item_selected.connect(func(index):
 		look_editor.female = index == 1
 		look_editor.refresh())
-	_add(new_panel, "Masuk ke desa", _new_game)
+	enter_button = _add(new_panel, "Masuk ke desa", _enter)
 	_add(new_panel, "Kembali", func(): _show(home_panel), KLUi.PAPER_DARK)
 
 	auth_panel = _group(box)
@@ -137,6 +147,12 @@ func _show(target: Control) -> void:
 		group.visible = group == target
 	heading.visible = target != new_panel # beri ruang untuk pembuat karakter
 	status_label.text = ""
+	_sure = false
+	account_label.visible = not state.uid.is_empty()
+	account_label.text = "Masuk sebagai %s" % state.email
+	enter_button.text = "Masuk ke desa"
+	replace_warning.visible = state.has_save()
+	replace_warning.text = "Di perangkat ini sudah ada permainan. Kamu akan ditanya sekali lagi sebelum menggantinya."
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST and home_panel != null:
@@ -155,7 +171,27 @@ func _continue() -> void:
 	else:
 		_say("Save rusak atau kosong. Mulai permainan baru.", KLUi.RED)
 
+func _enter() -> void:
+	if state.has_save() and not _sure:
+		_sure = true
+		var saved := state.read_local()
+		enter_button.text = "Ya, mulai dari awal"
+		replace_warning.text = "Yakin? Permainan %s (hari %d) akan diganti." % [saved.get("playerName", "lama"), int(saved.get("day", 1))]
+		if state.will_archive():
+			replace_warning.text += " Cadangannya tetap bisa dibuka dari menu utama."
+		return
+	_new_game()
+
+func _restore() -> void:
+	if state.restore_archive():
+		start_requested.emit()
+	else:
+		_say("Cadangan tidak bisa dibuka.", KLUi.RED)
+
 func _new_game() -> void:
+	if not state.archive_save():
+		_say("Cadangan gagal ditulis, jadi permainan lama belum diganti. Periksa ruang penyimpanan.", KLUi.RED)
+		return
 	state.reset()
 	var typed := name_input.text.strip_edges()
 	state.player_name = typed if not typed.is_empty() else "Warga Baru"
@@ -165,6 +201,26 @@ func _new_game() -> void:
 	start_requested.emit()
 
 # --- Akun ----------------------------------------------------------------------
+
+# Login diingat di perangkat, jadi cukup baca cloud tanpa mengisi password lagi.
+func _open_account() -> void:
+	if state.uid.is_empty():
+		_show(auth_panel)
+		return
+	_clear_cloud_panel()
+	_add(cloud_panel, "Kembali", func(): _show(home_panel), KLUi.PAPER_DARK)
+	_show(cloud_panel)
+	_say("Masuk sebagai %s. Memeriksa cloud…" % state.email)
+	firebase.load_player()
+
+func _switch_account() -> void:
+	state.forget_login()
+	firebase.restore(state)
+	_show(auth_panel)
+
+func _clear_cloud_panel() -> void:
+	for child in cloud_panel.get_children():
+		child.queue_free()
 
 func _submit(create: bool) -> void:
 	_say("Menghubungi server…")
@@ -193,10 +249,15 @@ func _on_auth_success(uid: String, email: String) -> void:
 	state.email = email
 	state.id_token = firebase.id_token
 	state.refresh_token = firebase.refresh_token
+	state.save_login()
 	_say("Masuk sebagai %s. Memeriksa cloud…" % email)
 	firebase.load_player()
 
 func _on_cloud_unavailable(message: String) -> void:
+	if state.uid.is_empty(): # sesi berakhir: isi password lagi
+		_show(auth_panel)
+		_say("Sesi login berakhir. Silakan masuk lagi.", KLUi.RED)
+		return
 	_after_login({}, "Sudah masuk, tetapi cloud belum bisa dibaca: " + message)
 
 func _on_cloud_loaded(data: Dictionary) -> void:
@@ -204,16 +265,34 @@ func _on_cloud_loaded(data: Dictionary) -> void:
 
 # Pemain memilih sendiri save mana yang dipakai; tidak ada yang ditimpa diam-diam.
 func _after_login(data: Dictionary, warning: String) -> void:
+	if not auth_panel.visible and not cloud_panel.visible:
+		return # pemain sudah pindah halaman; jangan ditarik kembali
 	_cloud_data = data
-	for child in cloud_panel.get_children():
-		child.queue_free()
+	_clear_cloud_panel()
+	var readable := warning.is_empty()
 	if not data.is_empty():
 		_add(cloud_panel, "☁ Pakai cloud (hari %d)" % int(data.get("day", 1)), func():
+			if not state.archive_save():
+				_say("Cadangan gagal ditulis. Periksa ruang penyimpanan.", KLUi.RED)
+				return
 			state.from_dict(_cloud_data)
+			state.cloud_stamp = firebase.loaded_stamp
 			state.save_local()
 			start_requested.emit())
 	if state.has_save():
-		_add(cloud_panel, "📱 Pakai perangkat (hari %d)" % int(state.read_local().get("day", 1)), _continue, KLUi.PAPER_DARK)
+		_add(cloud_panel, "📱 Pakai perangkat (hari %d)" % int(state.read_local().get("day", 1)), func(): _use_device(readable), KLUi.PAPER_DARK)
 	_add(cloud_panel, "Permainan baru", func(): _show(new_panel), KLUi.PAPER_DARK)
+	_add(cloud_panel, "Ganti akun", _switch_account, KLUi.PAPER_DARK)
+	_add(cloud_panel, "Kembali", func(): _show(home_panel), KLUi.PAPER_DARK)
 	_show(cloud_panel)
 	_say(warning if not warning.is_empty() else "Masuk sebagai %s" % state.email, KLUi.RED if not warning.is_empty() else KLUi.GREEN)
+
+# Memilih save perangkat berarti cloud boleh ditimpa, tetapi hanya isi yang baru saja dilihat pemain.
+func _use_device(cloud_seen: bool) -> void:
+	if not state.load_local():
+		_say("Save rusak atau kosong. Mulai permainan baru.", KLUi.RED)
+		return
+	if cloud_seen:
+		state.cloud_stamp = firebase.loaded_stamp
+		state.save_local()
+	start_requested.emit()
