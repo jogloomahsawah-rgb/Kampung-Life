@@ -780,7 +780,7 @@ func _notification(what: int) -> void:
 	# Tombol kembali Android: tutup panel dulu, kalau tidak ada panel buka menu HP.
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST and panel != null:
 		if panel.visible:
-			panel.close()
+			panel.back()
 		elif not busy():
 			open_page("phone")
 	if what in [NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT] and state != null and life != null:

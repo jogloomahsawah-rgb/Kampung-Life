@@ -76,18 +76,18 @@ func _build() -> void:
 
 	home_panel = _group(box)
 	if state.has_save():
-		play_button = _add(home_panel, "▶ Lanjutkan", _continue)
-		_add(home_panel, "Permainan baru", func(): _show(new_panel), KLUi.PAPER_DARK)
+		play_button = _add(home_panel, "Lanjutkan", _continue, KLUi.GOLD, "t_play")
+		_add(home_panel, "Permainan baru", func(): _show(new_panel), KLUi.PAPER_DARK, "t_plus")
 	else:
-		play_button = _add(home_panel, "▶ Mulai bermain", func(): _show(new_panel))
+		play_button = _add(home_panel, "Mulai bermain", func(): _show(new_panel), KLUi.GOLD, "t_play")
 	var old := state.read_archive()
 	if not old.is_empty():
-		_add(home_panel, "↩ Kembali ke permainan sebelumnya (hari %d)" % int(old.get("day", 1)), _restore, KLUi.PAPER_DARK).add_theme_font_size_override("font_size", 16)
-	_add(home_panel, "☁ Akun & simpan cloud", _open_account, KLUi.PAPER_DARK)
+		_add(home_panel, "Kembali ke permainan sebelumnya (hari %d)" % int(old.get("day", 1)), _restore, KLUi.PAPER_DARK, "t_undo").add_theme_font_size_override("font_size", 16)
+	_add(home_panel, "Akun & simpan cloud", _open_account, KLUi.PAPER_DARK, "t_cloud")
 	account_label = KLUi.label("", 13, KLUi.MUTED)
 	account_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	home_panel.add_child(account_label)
-	_add(home_panel, "Kebijakan privasi", func(): OS.shell_open(KLSettings.PRIVACY_URL), KLUi.PAPER_DARK)
+	_add(home_panel, "Kebijakan privasi", func(): OS.shell_open(KLSettings.PRIVACY_URL), KLUi.PAPER_DARK, "t_shield")
 	_centered(home_panel, "Versi %s" % ProjectSettings.get_setting("application/config/version"), 13, KLUi.MUTED)
 
 	new_panel = _group(box)
@@ -107,7 +107,7 @@ func _build() -> void:
 		look_editor.female = index == 1
 		look_editor.refresh())
 	_add(new_panel, "Lanjut: pilih kota", func(): _show(city_panel))
-	_add(new_panel, "Kembali", func(): _show(home_panel), KLUi.PAPER_DARK)
+	_add(new_panel, "Kembali", func(): _show(home_panel), KLUi.PAPER_DARK, "t_back")
 
 	city_panel = _group(box)
 	_centered(city_panel, "Mau mulai hidup di mana?", 21, KLUi.INK)
@@ -124,7 +124,7 @@ func _build() -> void:
 	var choices := HBoxContainer.new()
 	choices.add_theme_constant_override("separation", 9)
 	city_panel.add_child(choices)
-	_add(choices, "Kembali", func(): _show(new_panel), KLUi.PAPER_DARK)
+	_add(choices, "Kembali", func(): _show(new_panel), KLUi.PAPER_DARK, "t_back")
 	enter_button = _add(choices, "", _enter)
 	enter_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_look_timer = Timer.new()
@@ -142,7 +142,7 @@ func _build() -> void:
 		_add(auth_panel, "Masuk", func(): _submit(false)),
 		_add(auth_panel, "Buat akun baru", func(): _submit(true), KLUi.PAPER_DARK)]
 	_account_buttons.append(_add(auth_panel, "Lupa password", _forgot, KLUi.PAPER_DARK))
-	_add(auth_panel, "Kembali", func(): _show(home_panel), KLUi.PAPER_DARK)
+	_add(auth_panel, "Kembali", func(): _show(home_panel), KLUi.PAPER_DARK, "t_back")
 
 	cloud_panel = _group(box)
 
@@ -161,9 +161,11 @@ func _group(parent: Control) -> VBoxContainer:
 	parent.add_child(v)
 	return v
 
-func _add(parent: Control, text: String, callback: Callable, fill := KLUi.GOLD) -> Button:
+func _add(parent: Control, text: String, callback: Callable, fill := KLUi.GOLD, icon := "") -> Button:
 	var b := KLUi.button(text, callback, fill, KLUi.PAPER if fill == KLUi.GOLD else KLUi.INK, Vector2(0, 54))
 	b.add_theme_font_size_override("font_size", 20)
+	if not icon.is_empty():
+		KLUi.set_icon(b, icon)
 	parent.add_child(b)
 	return b
 
@@ -260,7 +262,7 @@ func _open_account() -> void:
 		_show(auth_panel)
 		return
 	_clear_cloud_panel()
-	_add(cloud_panel, "Kembali", func(): _show(home_panel), KLUi.PAPER_DARK)
+	_add(cloud_panel, "Kembali", func(): _show(home_panel), KLUi.PAPER_DARK, "t_back")
 	_show(cloud_panel)
 	_say("Masuk sebagai %s. Memeriksa cloud…" % state.email)
 	firebase.load_player()
@@ -323,19 +325,19 @@ func _after_login(data: Dictionary, warning: String) -> void:
 	_clear_cloud_panel()
 	var readable := warning.is_empty()
 	if not data.is_empty():
-		_add(cloud_panel, "☁ Pakai cloud (hari %d)" % int(data.get("day", 1)), func():
+		_add(cloud_panel, "Pakai cloud (hari %d)" % int(data.get("day", 1)), func():
 			if not state.archive_save():
 				_say("Cadangan gagal ditulis. Periksa ruang penyimpanan.", KLUi.RED)
 				return
 			state.from_dict(_cloud_data)
 			state.cloud_stamp = firebase.loaded_stamp
 			state.save_local()
-			start_requested.emit())
+			start_requested.emit(), KLUi.GOLD, "t_cloud")
 	if state.has_save():
-		_add(cloud_panel, "📱 Pakai perangkat (hari %d)" % int(state.read_local().get("day", 1)), func(): _use_device(readable), KLUi.PAPER_DARK)
-	_add(cloud_panel, "Permainan baru", func(): _show(new_panel), KLUi.PAPER_DARK)
-	_add(cloud_panel, "Ganti akun", _switch_account, KLUi.PAPER_DARK)
-	_add(cloud_panel, "Kembali", func(): _show(home_panel), KLUi.PAPER_DARK)
+		_add(cloud_panel, "Pakai perangkat (hari %d)" % int(state.read_local().get("day", 1)), func(): _use_device(readable), KLUi.PAPER_DARK, "t_save")
+	_add(cloud_panel, "Permainan baru", func(): _show(new_panel), KLUi.PAPER_DARK, "t_plus")
+	_add(cloud_panel, "Ganti akun", _switch_account, KLUi.PAPER_DARK, "t_person")
+	_add(cloud_panel, "Kembali", func(): _show(home_panel), KLUi.PAPER_DARK, "t_back")
 	_show(cloud_panel)
 	_say(warning if not warning.is_empty() else "Masuk sebagai %s" % state.email, KLUi.RED if not warning.is_empty() else KLUi.GREEN)
 

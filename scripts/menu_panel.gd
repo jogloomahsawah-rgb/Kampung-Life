@@ -25,6 +25,9 @@ const KEEPERS := {
 var game: Node # main.gd
 var page := ""
 var _title: Label
+var _icon: TextureRect
+var _back: Button
+var _trail: Array[String] = [] # halaman sebelumnya, untuk tombol kembali
 var _money: Label
 var _list: VBoxContainer
 var _scroll: ScrollContainer
@@ -54,13 +57,22 @@ func setup(main: Node) -> void:
 	var header := HBoxContainer.new()
 	header.add_theme_constant_override("separation", 10)
 	box.add_child(header)
+	_back = KLUi.set_icon(KLUi.button("", back, KLUi.PAPER_DARK, KLUi.INK, Vector2(48, 44)), "t_back", 20)
+	_back.name = "Back"
+	header.add_child(_back)
+	_icon = TextureRect.new()
+	_icon.custom_minimum_size = Vector2(38, 38)
+	_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	header.add_child(_icon)
 	_title = KLUi.heading("", 24)
 	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_title.clip_text = true
 	header.add_child(_title)
 	_money = KLUi.label("", 18, KLUi.GOLD)
 	header.add_child(_money)
-	var close_button := KLUi.button("Tutup", close, KLUi.PAPER_DARK, KLUi.INK, Vector2(84, 44))
+	var close_button := KLUi.set_icon(KLUi.button("", close, KLUi.PAPER_DARK, KLUi.INK, Vector2(52, 44)), "t_close", 20)
 	close_button.name = "Close"
 	header.add_child(close_button)
 	_scroll = ScrollContainer.new()
@@ -81,6 +93,20 @@ func _layout() -> void:
 	_sheet.size = target
 
 func open(id: String) -> void:
+	if not visible:
+		_trail.clear()
+	elif id != page:
+		_trail.append(page)
+	_turn_to(id)
+
+# Kembali ke halaman sebelumnya; dari halaman pertama, panel ditutup.
+func back() -> void:
+	if _trail.is_empty():
+		close()
+	else:
+		_turn_to(_trail.pop_back())
+
+func _turn_to(id: String) -> void:
 	_confirm_delete = false
 	_far_city = ""
 	_sure_ride = ""
@@ -100,6 +126,10 @@ func refresh() -> void:
 		_list.remove_child(child)
 		child.queue_free()
 	_money.text = KLGameState.money(game.state.cash)
+	_back.visible = not _trail.is_empty()
+	_icon.visible = KLUi.has_icon(page)
+	if _icon.visible:
+		_icon.texture = KLUi.icon(page)
 	if KEEPERS.has(page):
 		_title.text = "%s %s" % [KLMap.PLACES[page].icon, KLKota.localize(page)]
 		var keeper: Array = KEEPERS[page]
@@ -163,11 +193,7 @@ func _row(icon: String, title: String, detail: String, buttons: Array = [], prog
 	row.add_theme_constant_override("separation", 10)
 	row.mouse_filter = Control.MOUSE_FILTER_PASS
 	card.add_child(row)
-	var picture := KLUi.label(icon, 29)
-	picture.custom_minimum_size.x = 42
-	picture.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	picture.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	row.add_child(picture)
+	row.add_child(KLUi.picture(icon))
 	var texts := VBoxContainer.new()
 	texts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	texts.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -237,7 +263,7 @@ func _project_row(project: Dictionary, buttons: Array) -> void:
 		"hari terakhir!" if left <= 0 else "sisa %d hari" % left, data.client, _rp(KLKota.wage(int(data.pay)))], buttons, float(project.done) / int(data.sessions))
 
 func _jobs() -> void:
-	_title.text = "💼 Cari kerja"
+	_title.text = "Cari kerja"
 	var s: KLGameState = game.state
 	if s.job_id != "none":
 		_section("Pekerjaan tetapmu")
@@ -273,7 +299,7 @@ func _business_quest_row() -> void:
 	_row("📈", quest.title, "%s\nHadiah %s • %s" % [quest.text, _rp(quest.reward), _progress_text(value, quest.target)], [], float(value) / quest.target)
 
 func _ventures() -> void:
-	_title.text = "🏪 Usaha"
+	_title.text = "Usaha"
 	var s: KLGameState = game.state
 	var v: KLVentureSystem = game.ventures
 	_quote("", "Laba masuk tiap pagi. Usaha yang tidak diurus makin sepi, jadi rawat sendiri atau bayar pengelola.")
@@ -376,7 +402,7 @@ func _hall() -> void:
 	_land_rows()
 
 func _bank() -> void:
-	_title.text = "🏦 Bank"
+	_title.text = "Bank"
 	_row("💰", "Dompet %s" % _rp(game.state.cash), "Uang tunai yang kamu bawa.")
 	_bank_rows()
 	if game.business.owned():
@@ -384,7 +410,7 @@ func _bank() -> void:
 		_row("🏪", "Kas warung %s" % _rp(game.business.balance()), "Terpisah dari uang pribadi.", [["Ambil", func(): return game.business.withdraw(), game.business.balance() > 0]])
 
 func _property() -> void:
-	_title.text = "🏠 Properti"
+	_title.text = "Properti"
 	_home()
 	_land_rows()
 
@@ -459,7 +485,7 @@ func _storage() -> void:
 		_row(KLItems.icon(item), "%s ×%d" % [item, game.state.item_count(item)], "", [["Simpan", func(): return game.shop.put_away(item)]])
 
 func _messages() -> void:
-	_title.text = "✉ Pesan"
+	_title.text = "Pesan"
 	_section("Kabar terbaru")
 	if game.messages.is_empty():
 		_quote("", "Belum ada kabar.")
@@ -577,7 +603,7 @@ func _warung() -> void:
 # --- Halaman umum ----------------------------------------------------------
 
 func _bag() -> void:
-	_title.text = "🎒 Tas"
+	_title.text = "Tas"
 	if game.state.inventory.is_empty():
 		_quote("", "Tas kosong. Makanan ada di Warung Makan, benih di Pasar Desa.")
 	for item in game.state.inventory:
@@ -596,7 +622,7 @@ func _bag() -> void:
 		_row(KLItems.icon(item), "%s ×%d" % [item, game.state.item_count(item)], detail, buttons)
 
 func _quests() -> void:
-	_title.text = "📋 Misi"
+	_title.text = "Misi"
 	var quests: KLQuestSystem = game.quests
 	var quest := quests.current()
 	if quest.is_empty():
@@ -626,11 +652,11 @@ func _progress_text(value: int, target: int) -> String:
 	return "%s / %s" % ([_rp(value), _rp(target)] if target >= 10000 else [str(value), str(target)])
 
 func _travel() -> void:
-	_title.text = "🗺 Peta & ojek"
+	_title.text = "Peta & ojek"
 	var map := KLMiniMap.new()
 	map.game = game
 	_list.add_child(map)
-	_row("🚗", "Merantau ke kota lain", "Kamu di %s. Ada %d kota lain di Pulau Jawa." % [KLKota.title(KLMap.city_id), KLKota.DATA.size() - 1], [["Lihat", func(): open("java")]])
+	_row("java", "Merantau ke kota lain", "Kamu di %s. Ada %d kota lain di Pulau Jawa." % [KLKota.title(KLMap.city_id), KLKota.DATA.size() - 1], [["Lihat", func(): open("java")]])
 	_section("Ketuk peta atau tekan Tuju untuk dipandu berlian kuning.")
 	if game.waypoint.is_finite():
 		_row("📍", "Tujuan aktif", "", [["Hapus", func(): game.waypoint = Vector2.INF]])
@@ -651,7 +677,7 @@ func _java() -> void:
 	var here := KLRantauSystem.city(game.state)
 	if not KLKota.DATA.has(_far_city):
 		_far_city = here
-	_title.text = "🚗 Merantau"
+	_title.text = "Merantau"
 	var map := KLJavaMap.new()
 	map.here = here
 	map.owned = KLKota.DATA.keys().filter(game.rantau.has_assets)
@@ -688,30 +714,60 @@ func _leave_for(ride: String) -> String:
 	_sure_ride = ""
 	return game.depart(_far_city, ride)
 
+# Aplikasi di layar HP: [halaman dan nama ikon, tulisan].
+const APPS := [["quests", "Misi"], ["bag", "Tas"], ["travel", "Peta"], ["java", "Merantau"], ["jobs", "Kerja"], ["ventures", "Usaha"],
+	["bank", "Bank"], ["property", "Properti"], ["build", "Bangun"], ["messages", "Pesan"], ["profile", "Profil"], ["settings", "Setelan"]]
+
+# Jam besar seperti layar depan HP; warnanya mengikuti waktu.
+func _phone_clock() -> void:
+	var s: KLGameState = game.state
+	var night := s.hour >= 18 or s.hour < 5
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel", KLUi.style(Color("#27386b") if night else Color("#2f7fb8") if s.hour >= 9 and s.hour < 16 else Color("#b8683a"), 16, 12))
+	card.mouse_filter = Control.MOUSE_FILTER_PASS
+	_list.add_child(card)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	row.mouse_filter = Control.MOUSE_FILTER_PASS
+	card.add_child(row)
+	var clock := KLUi.label("%02d.%02d" % [s.hour, s.minute], 40, Color.WHITE)
+	clock.add_theme_font_override("font", KLUi.bold())
+	row.add_child(clock)
+	var texts := VBoxContainer.new()
+	texts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	texts.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	texts.mouse_filter = Control.MOUSE_FILTER_PASS
+	texts.add_theme_constant_override("separation", -2)
+	row.add_child(texts)
+	texts.add_child(KLUi.label("%s, hari %d" % [s.day_name(), s.day], 17, Color.WHITE, true))
+	texts.add_child(KLUi.label("%s • level %d" % [KLKota.title(KLMap.city_id), s.level], 14, Color(1, 1, 1, 0.85), true))
+	row.add_child(KLUi.picture("🌧" if game.farm.is_raining() else "🌙" if night else "☀", 52))
+
 func _phone() -> void:
-	_title.text = "📱 Menu"
+	_title.text = "HP"
+	_phone_clock()
 	var grid := GridContainer.new()
-	grid.columns = 3 if size.x > 560 else 2
-	grid.add_theme_constant_override("h_separation", 8)
+	grid.columns = 6 if size.x > 660 else 4
+	grid.add_theme_constant_override("h_separation", 4)
 	grid.add_theme_constant_override("v_separation", 8)
 	_list.add_child(grid)
-	for entry in [["📋 Misi", "quests"], ["🎒 Tas", "bag"], ["🗺 Peta", "travel"], ["🚗 Merantau", "java"], ["🔨 Bangun", "build"], ["💼 Cari kerja", "jobs"], ["🏪 Usaha", "ventures"], ["🏦 Bank", "bank"], ["🏠 Properti", "property"], ["✉ Pesan", "messages"], ["⭐ Profil", "profile"], ["⚙ Pengaturan", "settings"]]:
-		var b := KLUi.button(entry[0], func(): open(entry[1]), KLUi.PAPER_DARK, KLUi.INK, Vector2(0, 72))
+	for entry in APPS:
+		var b := KLUi.app_button(entry[0], entry[1], func(): open(entry[0]))
+		b.name = entry[0]
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.add_theme_font_size_override("font_size", 21)
 		grid.add_child(b)
-	_row("💾", "Simpan permainan", "Tersimpan otomatis tiap 30 detik di perangkat ini.", [["Simpan", game.save_now]])
+	_row("t_save", "Simpan permainan", "Tersimpan otomatis tiap 30 detik di perangkat ini.", [["Simpan", game.save_now]])
 	if not game.state.uid.is_empty():
 		var note: String = game.state.cloud_note
-		_row("☁", "Simpan ke cloud", game.state.email + "\n" + (note if not note.is_empty() else "Terunggah otomatis setiap kamu tidur di rumah."), [["Unggah", game.save_cloud]])
+		_row("t_cloud", "Simpan ke cloud", game.state.email + "\n" + (note if not note.is_empty() else "Terunggah otomatis setiap kamu tidur di rumah."), [["Unggah", game.save_cloud]])
 	else:
-		_row("☁", "Simpan cloud tidak aktif", "Kemajuan hanya ada di perangkat ini. Masuk lewat Menu utama, lalu Akun & simpan cloud.")
+		_row("t_cloud", "Simpan cloud tidak aktif", "Kemajuan hanya ada di perangkat ini. Masuk lewat Menu utama, lalu Akun & simpan cloud.")
 	if not game.state.uid.is_empty():
-		_row("🔒", "Keluar akun", "Save di perangkat ini tetap ada.", [["Logout", game.logout]])
-	_row("🚪", "Menu utama", "Permainan disimpan dulu.", [["Keluar", game.exit_to_menu]])
+		_row("t_lock", "Keluar akun", "Save di perangkat ini tetap ada.", [["Logout", game.logout]])
+	_row("t_exit", "Menu utama", "Permainan disimpan dulu.", [["Keluar", game.exit_to_menu]])
 
 func _build() -> void:
-	_title.text = "🔨 Bangun"
+	_title.text = "Bangun"
 	var c: KLConstructionSystem = game.construction
 	_quote("", "Berdirilah di rumput kosong wilayah desa, bangunan muncul di depanmu. Terpakai %d/%d. Bahan ada di Pasar Desa." % [c.built().size(), c.limit()])
 	for id in KLConstructionSystem.RECIPES:
@@ -729,7 +785,7 @@ func _build() -> void:
 
 func _profile() -> void:
 	var s: KLGameState = game.state
-	_title.text = "💼 %s" % s.player_name
+	_title.text = s.player_name
 	_row("⭐", "Level %d" % s.level, "%d / %d XP" % [s.xp, s.xp_needed()], [], float(s.xp) / s.xp_needed())
 	_row("💼", s.job_title + (" (%s)" % game.career.rank(s.job_id) if s.job_id != "none" else ""), "%d shift selesai" % s.stat("shift"))
 	_row("💰", "Kekayaan %s" % _rp(s.cash + s.bank + game.business.balance()), "Tunai %s • tabungan %s" % [_rp(s.cash), _rp(s.bank)])
@@ -740,14 +796,14 @@ func _profile() -> void:
 	_row("📈", "Total pendapatan %s" % _rp(s.stat("earned")), "%d panen • %d ikan • %d pelanggan" % [s.stat("harvest"), s.stat("fish"), s.stat("customer")])
 
 func _settings() -> void:
-	_title.text = "⚙ Pengaturan"
+	_title.text = "Pengaturan"
 	_row("🔊", "Efek suara", "", [["Aktif" if KLSettings.sound else "Mati", func(): KLSettings.sound = not KLSettings.sound; game.apply_settings()]])
 	_row("🎵", "Musik", "", [["Aktif" if KLSettings.music else "Mati", func(): KLSettings.music = not KLSettings.music; game.apply_settings()]])
 	_row("📱", "Kualitas grafis", "Pilih Hemat bila permainan tersendat.", [[KLSettings.QUALITY[KLSettings.quality], func(): KLSettings.auto_quality = false; KLSettings.quality = (KLSettings.quality + 1) % 3; game.apply_settings()]])
 
-	_row("📋", "Kebijakan privasi", "Data apa yang disimpan dan cara menghapusnya.", [["Buka", func(): OS.shell_open(KLSettings.PRIVACY_URL)]])
+	_row("t_shield", "Kebijakan privasi", "Data apa yang disimpan dan cara menghapusnya.", [["Buka", func(): OS.shell_open(KLSettings.PRIVACY_URL)]])
 	if not game.state.uid.is_empty():
-		_row("☁", "Hapus data cloud", "Hanya save Kampung Life. Akun login dan save di perangkat tetap ada." if not _confirm_delete else "Yakin? Save di cloud tidak bisa dikembalikan.",
+		_row("t_cloud", "Hapus data cloud", "Hanya save Kampung Life. Akun login dan save di perangkat tetap ada." if not _confirm_delete else "Yakin? Save di cloud tidak bisa dikembalikan.",
 			[["Hapus" if not _confirm_delete else "Ya, hapus", _delete_cloud]])
 	_row("🏠", "Kampung Life %s" % ProjectSettings.get_setting("application/config/version"), "Dibuat dengan Godot Engine. Huruf: Plus Jakarta Sans dan Noto Color Emoji (SIL OFL). Tubuh karakter: MakeHuman (CC0).")
 
@@ -759,4 +815,4 @@ func _delete_cloud() -> void:
 func _unhandled_key_input(event: InputEvent) -> void:
 	if visible and event.is_pressed() and event.keycode == KEY_ESCAPE:
 		get_viewport().set_input_as_handled()
-		close()
+		back()

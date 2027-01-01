@@ -112,6 +112,65 @@ static func button(text: String, callback: Callable, fill := GOLD, text_color :=
 		callback.call())
 	return b
 
+# Ikon gambar di assets/icons: nama halaman untuk ikon aplikasi, awalan "t_" untuk ikon tombol putih.
+static func has_icon(name: String) -> bool:
+	return ResourceLoader.exists("res://assets/icons/%s.svg" % name)
+
+static func icon(name: String) -> Texture2D:
+	return load("res://assets/icons/%s.svg" % name)
+
+static func set_icon(b: Button, name: String, width := 22) -> Button:
+	b.icon = icon(name)
+	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER if b.text.is_empty() else HORIZONTAL_ALIGNMENT_LEFT
+	b.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	b.add_theme_constant_override("icon_max_width", width)
+	b.add_theme_constant_override("h_separation", 9)
+	if name.begins_with("t_"): # ikon putih ikut warna tulisannya
+		var ink := b.get_theme_color("font_color") if b.has_theme_color_override("font_color") else PAPER
+		for state in ["normal", "hover", "pressed", "hover_pressed"]:
+			b.add_theme_color_override("icon_%s_color" % state, ink)
+	return b
+
+# Ikon aplikasi seperti di layar HP: gambar besar, nama kecil di bawahnya.
+static func app_button(name: String, text: String, callback: Callable, width := 64) -> Button:
+	var b := button(text, callback, PAPER_DARK, INK, Vector2(width + 12, width + (38 if not text.is_empty() else 0)))
+	set_icon(b, name, width)
+	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP if not text.is_empty() else VERTICAL_ALIGNMENT_CENTER
+	b.add_theme_font_override("font", font())
+	b.add_theme_font_size_override("font_size", 15)
+	b.add_theme_constant_override("h_separation", 3)
+	for entry in [["normal", 0.0], ["hover", 0.07], ["pressed", 0.16], ["hover_pressed", 0.16]]:
+		b.add_theme_stylebox_override(entry[0], style(Color(1, 1, 1, entry[1]), 16, 4))
+	return b
+
+# Gambar kecil di kotak membulat: nama ikon atau emoji.
+static func picture(name: String, side := 48.0) -> Control:
+	var tile := PanelContainer.new()
+	tile.custom_minimum_size = Vector2(side, side)
+	tile.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	tile.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if has_icon(name):
+		var glyph := name.begins_with("t_")
+		tile.add_theme_stylebox_override("panel", style(Color(1, 1, 1, 0.07) if glyph else Color.TRANSPARENT, 12, roundi(side * 0.24) if glyph else 0))
+		tile.add_child(image(name))
+		return tile
+	tile.add_theme_stylebox_override("panel", style(Color(1, 1, 1, 0.07), 12, 0))
+	var l := label(name, roundi(side * 0.56))
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	tile.add_child(l)
+	return tile
+
+static func image(name: String) -> TextureRect:
+	var t := TextureRect.new()
+	t.texture = icon(name)
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	t.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return t
+
 static func label(text: String, size := 18, color := INK, wrap := false) -> Label:
 	var l := Label.new()
 	l.text = text

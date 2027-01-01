@@ -819,6 +819,22 @@ func _test_game() -> void:
 		check(g.panel._list.get_child_count() > 0, "halaman %s berisi" % page)
 	g.panel.close()
 
+	# Layar HP: setiap aplikasi punya ikon, membuka halamannya, dan tombol kembali pulang ke layar HP.
+	g.open_page("phone")
+	for app in KLMenuPanel.APPS:
+		var tile: Button = g.panel._list.find_child(app[0], true, false)
+		check(tile != null and tile.icon != null, "aplikasi %s punya ikon" % app[1])
+		if tile == null:
+			continue
+		tile.pressed.emit()
+		check(g.panel.page == app[0] and g.panel._back.visible and g.panel._icon.visible, "aplikasi %s terbuka" % app[1])
+		g.panel.back()
+		await process_frame
+		check(g.panel.visible and g.panel.page == "phone", "kembali dari %s ke layar HP" % app[1])
+	check(not g.panel._back.visible, "layar HP tidak punya halaman sebelumnya")
+	g.panel.back()
+	check(not g.panel.visible, "kembali dari layar HP menutup panel")
+
 	# Kurir: jalan ke tiga alamat.
 	s.level = 5
 	g.report(g.career.apply("courier"))

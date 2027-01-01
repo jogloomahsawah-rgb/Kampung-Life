@@ -131,17 +131,16 @@ func _build_status() -> void:
 		one.add_child(bar)
 	var row := HBoxContainer.new()
 	row.name = "Buttons"
-	row.add_theme_constant_override("separation", 7)
+	row.add_theme_constant_override("separation", 3)
 	row.size_flags_horizontal = Control.SIZE_SHRINK_END
 	var gap := Control.new()
 	gap.custom_minimum_size.y = 4
 	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_right.add_child(gap)
 	_right.add_child(row)
-	for entry in [["🎒", "bag"], ["🗺", "travel"], ["📱", "phone"]]:
-		var b := KLUi.button(entry[0], func(): open_page.emit(entry[1]), KLUi.SHADE, KLUi.INK, Vector2(54, 48))
-		b.add_theme_font_size_override("font_size", 22)
-		b.name = entry[1]
+	for id in ["bag", "travel", "phone"]:
+		var b := KLUi.app_button(id, "", func(): open_page.emit(id), 52)
+		b.name = id
 		row.add_child(b)
 
 func _build_action() -> void:
@@ -151,9 +150,8 @@ func _build_action() -> void:
 	action_button.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	action_button.visible = false
 	add_child(action_button)
-	run_button = KLUi.button("🏃", func(): pass, KLUi.SHADE, KLUi.INK, Vector2(64, 60))
+	run_button = KLUi.set_icon(KLUi.button("", func(): pass, KLUi.SHADE, KLUi.INK, Vector2(64, 60)), "t_run", 34)
 	run_button.toggle_mode = true
-	run_button.add_theme_font_size_override("font_size", 26)
 	for state in ["pressed", "hover_pressed"]:
 		run_button.add_theme_stylebox_override(state, KLUi.style(KLUi.GOLD, 7, 8))
 	run_button.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
