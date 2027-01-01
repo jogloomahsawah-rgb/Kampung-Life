@@ -4,7 +4,7 @@ Acuan: `GAME_DESIGN_DOCUMENT.md`. "Ada" berarti berjalan dan lulus tes otomatis 
 
 | Bab | Ada | Belum |
 |---|---|---|
-| 3 Dunia | Desa dan kota dengan jalan berkelok, kamera orang ketiga, siang-malam, hujan, lalu lintas, 8 ruang dalam (rumah, warung sendiri, warung makan, balai desa, ekspedisi, penggilingan, masjid, sekolah) | Ruang dalam bengkel, pasar, kandang (masih terbuka); bentuk ruang rumah sama untuk semua tipe rumah |
+| 3 Dunia | 11 kota di Pulau Jawa (satu dimuat sekaligus), pilihan kota awal, dan merantau; desa dan kota dengan jalan berkelok, kamera orang ketiga, siang-malam, hujan, lalu lintas, 8 ruang dalam (rumah, warung sendiri, warung makan, balai desa, ekspedisi, penggilingan, masjid, sekolah) | Ruang dalam bengkel, pasar, kandang (masih terbuka); bentuk ruang rumah sama untuk semua tipe rumah |
 | 4 Karakter | Kulit, wajah, rambut, baju, celana, aksesori; lari; pose duduk, tidur, bersimpuh, bekerja, membawa paket; 5 kebutuhan termasuk suasana hati | Animasi membuka pintu |
 | 5 Waktu | Jadwal warga, jam kerja, jam warung sendiri | Jam buka toko lain |
 | 6 Warga | 10 warga dengan rumah, pekerjaan, jadwal, rute jalan; hubungan 5 tingkat | Uang dan kebutuhan warga, saling mengobrol, keluarga, pernikahan |
