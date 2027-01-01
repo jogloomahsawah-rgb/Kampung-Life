@@ -123,10 +123,10 @@ func _build_status() -> void:
 		var one := VBoxContainer.new()
 		one.add_theme_constant_override("separation", 2)
 		needs.add_child(one)
-		var icon := KLUi.label(need[0], 13, Color.WHITE)
+		var icon := KLUi.label(need[0], 16, Color.WHITE)
 		icon.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		one.add_child(icon)
-		var bar := KLUi.bar(Color(need[2]), Vector2(29, 5))
+		var bar := KLUi.bar(Color(need[2]), Vector2(31, 6))
 		_bars[need[1]] = bar
 		one.add_child(bar)
 	var row := HBoxContainer.new()

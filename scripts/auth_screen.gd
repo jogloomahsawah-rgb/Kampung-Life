@@ -165,7 +165,7 @@ func _add(parent: Control, text: String, callback: Callable, fill := KLUi.GOLD, 
 	var b := KLUi.button(text, callback, fill, KLUi.PAPER if fill == KLUi.GOLD else KLUi.INK, Vector2(0, 54))
 	b.add_theme_font_size_override("font_size", 20)
 	if not icon.is_empty():
-		KLUi.set_icon(b, icon)
+		KLUi.set_icon(b, icon, 26)
 	parent.add_child(b)
 	return b
 
