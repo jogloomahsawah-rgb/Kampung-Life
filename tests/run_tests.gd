@@ -185,7 +185,7 @@ func _test_touch() -> void:
 	root.add_child(controls)
 	var hud := KLHudUI.new()
 	root.add_child(hud)
-	hud.map.queue_free() # peta butuh permainan yang sedang berjalan
+	hud.map.hide() # peta butuh permainan yang sedang berjalan
 	hud.set_touch(true)
 	hud.set_action("Masuk")
 	var plain := Button.new() # pembanding: tombol bawaan Godot
