@@ -821,16 +821,16 @@ func _test_game() -> void:
 
 	# Layar HP: setiap aplikasi punya ikon, membuka halamannya, dan tombol kembali pulang ke layar HP.
 	g.open_page("phone")
-	for app in KLMenuPanel.APPS:
-		var tile: Button = g.panel._list.find_child(app[0], true, false)
-		check(tile != null and tile.icon != null, "aplikasi %s punya ikon" % app[1])
+	for entry in KLMenuPanel.APPS:
+		var tile: Button = g.panel._list.find_child(entry[0], true, false)
+		check(tile != null and tile.icon != null, "aplikasi %s punya ikon" % entry[1])
 		if tile == null:
 			continue
 		tile.pressed.emit()
-		check(g.panel.page == app[0] and g.panel._back.visible and g.panel._icon.visible, "aplikasi %s terbuka" % app[1])
+		check(g.panel.page == entry[0] and g.panel._back.visible and g.panel._icon.visible, "aplikasi %s terbuka" % entry[1])
 		g.panel.back()
 		await process_frame
-		check(g.panel.visible and g.panel.page == "phone", "kembali dari %s ke layar HP" % app[1])
+		check(g.panel.visible and g.panel.page == "phone", "kembali dari %s ke layar HP" % entry[1])
 	check(not g.panel._back.visible, "layar HP tidak punya halaman sebelumnya")
 	g.panel.back()
 	check(not g.panel.visible, "kembali dari layar HP menutup panel")
