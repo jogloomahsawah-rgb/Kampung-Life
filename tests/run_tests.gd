@@ -214,6 +214,12 @@ func _test_touch() -> void:
 	await touch(1, bag.get_global_rect().get_center(), false)
 	check(count.halaman == 1, "tombol tas jalan saat joystick ditahan")
 	await touch(1, action, true)
+	var slide := InputEventScreenDrag.new() # jari sungguhan selalu mengirim geseran sebelum lepas
+	slide.index = 1
+	slide.position = root.get_final_transform() * Vector2(500, 200)
+	Input.parse_input_event(slide)
+	Input.flush_buffered_events()
+	await frames(1)
 	await touch(1, Vector2(500, 200), false)
 	check(count.aksi == 2, "jari digeser keluar membatalkan aksi")
 	check(controls._touch == 0, "joystick tetap dipegang")
