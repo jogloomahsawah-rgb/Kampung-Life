@@ -61,14 +61,15 @@ void fragment() {
 	else if (fx == 7 || fx == 8) {
 		vec2 px = UV * 2048.0;
 		vec2 to = vec2(-1.0);
-		if (city_on) { // enam papan punya nama kota, jadi diambil dari gambar kota yang ditempati
+		if (city_on) { // tujuh papan punya nama kota, jadi diambil dari gambar kota yang ditempati
 			if (px.y < 128.0 && px.x >= 512.0 && px.x < 1536.0) to = px - vec2(512.0, 0.0);
 			else if (px.y >= 128.0 && px.y < 256.0 && px.x >= 1024.0) to = px - vec2(1024.0, 0.0);
+			else if (px.y >= 256.0 && px.y < 384.0 && px.x >= 512.0 && px.x < 1024.0) to = px + vec2(-512.0, 256.0);
 			else if (px.x < 512.0 && px.y >= 1536.0 && px.y < 1792.0) to = px - vec2(0.0, 1280.0);
 			else if (px.x >= 512.0 && px.x < 1024.0 && px.y >= 1792.0) to = px - vec2(0.0, 1536.0);
 		}
 		vec2 gx = dFdx(px) / 2048.0, gy = dFdy(px) / 2048.0;
-		if (to.x >= 0.0) col = textureGrad(city_signs, to / vec2(1024.0, 512.0), gx * vec2(2.0, 4.0), gy * vec2(2.0, 4.0)).rgb * COLOR.rgb;
+		if (to.x >= 0.0) col = textureGrad(city_signs, to / vec2(1024.0, 640.0), gx * vec2(2.0, 3.2), gy * vec2(2.0, 3.2)).rgb * COLOR.rgb;
 		else col = textureGrad(atlas, UV, gx, gy).rgb * COLOR.rgb;
 		glow = col * night * (fx == 8 ? 1.5 : 0.35);
 		rough = 0.5;

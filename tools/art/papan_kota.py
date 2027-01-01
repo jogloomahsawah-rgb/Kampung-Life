@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Papan nama tiap kota: tools/art/papan/<id>.png (1024x512), lalu dikemas tools/panggang_kota.gd.
-Baris 1-2: pasar, balai desa, SD, mal (512x128). Baris 3: baliho wisata dan nama kota (512x256).
+"""Papan nama tiap kota: tools/art/papan/<id>.png (1024x640), lalu dikemas tools/panggang_kota.gd.
+Baris 1-2: pasar, balai desa, SD, mal (512x128). Baris 3: baliho wisata dan nama kota (512x256). Baris 4: masjid (512x128).
+Pasar dan masjid memakai nama asli dari data/kota/<id>.json.
 Jalankan dari akar repo: python3 tools/art/papan_kota.py"""
-import re
+import json, re
 from PIL import Image, ImageDraw, ImageFont
 FONT = 'assets/fonts/PlusJakartaSans-800.ttf'
 
@@ -55,8 +56,10 @@ for id, nama, desa, alam, warna in re.findall(r'"(\w+)": \{"nama": "([^"]+)".*?"
     if id == 'sukaraja':
         continue
     N, D = nama.upper(), desa.upper()
-    im = Image.new('RGB', (1024, 512))
-    im.paste(cell('PASAR ' + N, 'Sayur • Buah • Sembako', '#1f6b3a', '#ffe27a', bar='#ffe27a'), (0, 0))
+    asli = json.load(open(f'data/kota/{id}.json'))['nama']
+    im = Image.new('RGB', (1024, 640), '#1c6b4c')
+    im.paste(cell(asli.get('Pasar Desa', 'Pasar ' + nama).upper(), 'Sayur • Buah • Sembako', '#1f6b3a', '#ffe27a', bar='#ffe27a'), (0, 0))
+    im.paste(cell(asli.get('Masjid', 'Masjid Al-Ikhlas').upper(), '', '#1c6b4c', '#f4e3a4', 0.85), (0, 512))
     im.paste(cell('BALAI DESA ' + D.replace('KAMPUNG ', ''), 'Melayani Sepenuh Hati', '#f4f1e6', '#8c1d18', 0.9), (512, 0))
     im.paste(cell('SD NEGERI 1 ' + D, 'Tut Wuri Handayani', '#a51e1e', '#ffffff', 0.9), (0, 128))
     im.paste(cell('MAL ' + N, '', '#e9e6df', '#d3161c', bar='#d3161c'), (512, 128))

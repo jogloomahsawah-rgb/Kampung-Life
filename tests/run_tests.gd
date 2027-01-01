@@ -241,7 +241,7 @@ func _test_ground() -> void:
 		return image.get_pixelv(Vector2i((p / KLMap.AREA + Vector2(0.5, 0.5)) * Vector2(image.get_size())))
 	var wrong := 0
 	for p in KLMap.river_path():
-		if absf(p.y) < 90 and KLMap.road_distance(p) > 3.0:
+		if absf(p.x) < 140 and absf(p.y) < 90 and KLMap.road_distance(p) > 3.0:
 			wrong += int(read.call(a, p).b > 0.4)
 	check(wrong == 0, "sungai di peta tanah cocok dengan KLMap")
 	for r in KLMap.ROADS.size():

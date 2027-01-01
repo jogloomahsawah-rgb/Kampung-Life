@@ -68,7 +68,7 @@ func _add_car(i: int) -> void:
 	if road > 1 and not KLMap.BUSY.is_empty():
 		road = KLMap.BUSY[[11, 12, 13, 2, 16].find(road)]
 	var path := KLMap.paths()[road]
-	_cars.append({"node": node, "path": path, "length": KLMap._length(path), "s": KLMap._length(path) * float(t[2]), "way": float(t[3]), "kind": t[1], "road": road, "speed": 0.0})
+	_cars.append({"node": node, "path": path, "length": KLMap._length(path), "s": KLMap._length(path) * float(t[2]), "way": float(t[3]), "kind": t[1], "half": KLMap.ROADS[road].w * 0.5, "speed": 0.0})
 
 func _add_walker(i: int, rng: RandomNumberGenerator) -> void:
 	var female := i % 3 == 0
@@ -217,7 +217,7 @@ func _drive(car: Dictionary, delta: float) -> void:
 	var node: KLCharacter = car.node
 	var here: Array = KLMap._along(car.path, car.s)
 	var heading: Vector2 = here[1] * car.way
-	var half: float = KLMap.ROADS[car.road].w * 0.5
+	var half: float = car.half
 	var lane := (4.0 if half > 7.5 else half * 0.46) + (0.9 if car.kind == "motorcycle" else 0.0)
 	var at: Vector2 = here[0] - heading.orthogonal() * lane
 	var goal: float = PACE[car.kind]

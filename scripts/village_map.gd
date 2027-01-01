@@ -289,6 +289,24 @@ static func _build_graph() -> void:
 			if last >= 0:
 				_graph.connect_points(last, known[key])
 			last = known[key]
+	# Ujung jalan yang hanya tersambung di luar peta tidak dipakai berjalan kaki.
+	var parts := {}
+	var best := 0
+	for id in _graph.get_point_ids():
+		if parts.has(id):
+			continue
+		var queue: Array = [id]
+		parts[id] = id
+		for at in queue:
+			for next in _graph.get_point_connections(at):
+				if not parts.has(next):
+					parts[next] = id
+					queue.append(next)
+		if parts.values().count(id) > parts.values().count(best):
+			best = id
+	for id in parts:
+		if parts[id] != best:
+			_graph.remove_point(id)
 
 static func _build_poles() -> void:
 	# Tiang listrik di satu sisi jalan; lampu jalan menempel di tiang yang sama.

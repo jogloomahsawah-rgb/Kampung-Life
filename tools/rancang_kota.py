@@ -420,7 +420,7 @@ class Kota:
         # jalan yang dilewati kendaraan: dua jalan besar lalu jalan kota terpanjang
         ramai=sorted((i for i,j in enumerate(s.J) if i>1 and j["w"]>=5.5),key=lambda i:-s.J[i]["L"]*(1.3 if s.J[i]["kota"] else 1))[:5]
         return dict(batas=s.b,sisi=s.sisi,gapura=round(s.gapura,1),ramai=ramai,nama=s.nama_tempat,
-            jalan=[dict(peran=j["peran"],nama=j["nama"],w=j["w"],side=j["side"],kind=j["kind"],pts=[t(p) for p in j["pts"]]) for j in s.J],
+            jalan=[dict(peran=j["peran"],nama=j["nama"] if j["nama"].startswith(("Jalan ","Gang ")) else "Jalan "+j["nama"],w=j["w"],side=j["side"],kind=j["kind"],pts=[t(p) for p in j["pts"]]) for j in s.J],
             rel=[t(p) for p in s.rel],sungai=[t(p) for p in s.S_kendali()],tempat=T,rumah=[o(h) for h in s.H],lapangan=o(s.F),voli=o(s.C),
             taman=o(s.taman),sawah=[o(z) for z in s.Z],petak=kiri)
     def S_kendali(s): return s.kendali(s.S)
