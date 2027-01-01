@@ -185,6 +185,7 @@ func _test_touch() -> void:
 	root.add_child(controls)
 	var hud := KLHudUI.new()
 	root.add_child(hud)
+	hud.map.queue_free() # peta butuh permainan yang sedang berjalan
 	hud.set_touch(true)
 	hud.set_action("Masuk")
 	var plain := Button.new() # pembanding: tombol bawaan Godot
@@ -208,7 +209,18 @@ func _test_touch() -> void:
 	check(controls._touch == 0, "joystick dipegang jari pertama")
 	await touch(1, plain.get_global_rect().get_center(), true)
 	await touch(1, plain.get_global_rect().get_center(), false)
-	print("Pembanding: tombol bawaan saat joystick ditahan tertekan %d kali" % count.biasa)
+	print("Pembanding: tombol bawaan saat joystick ditahan tertekan %d kali, tiruan=%s" % [count.biasa, Input.emulate_mouse_from_touch])
+	var old := KLUi.button("x", func(): count.halaman += 10)
+	old.position = Vector2(500, 200)
+	old.size = Vector2(100, 60)
+	hud.add_child(old)
+	await frames(2)
+	await touch(1, old.get_global_rect().get_center(), true)
+	print("Pembanding: tombol lama ditekan, kamera memegang jari %d, joystick %d" % [controls._look, controls._touch])
+	await touch(1, old.get_global_rect().get_center(), false)
+	print("Pembanding: tombol lama tertekan %d kali" % (count.halaman / 10))
+	count.halaman = 0
+	old.queue_free()
 	await touch(1, action, true)
 	check(controls._look == -1, "menekan tombol tidak memutar kamera")
 	await touch(1, action, false)
