@@ -188,14 +188,9 @@ func _test_touch() -> void:
 	hud.map.hide() # peta butuh permainan yang sedang berjalan
 	hud.set_touch(true)
 	hud.set_action("Masuk")
-	var plain := Button.new() # pembanding: tombol bawaan Godot
-	plain.position = Vector2(500, 300)
-	plain.size = Vector2(100, 60)
-	hud.add_child(plain)
-	var count := {"aksi": 0, "biasa": 0, "halaman": 0}
+	var count := {"aksi": 0, "halaman": 0}
 	hud.action_pressed.connect(func(): count.aksi += 1)
 	hud.open_page.connect(func(_page): count.halaman += 1)
-	plain.pressed.connect(func(): count.biasa += 1)
 	await frames(3)
 	var action := hud.action_button.get_global_rect().get_center()
 	var run := hud.run_button.get_global_rect().get_center()
@@ -207,20 +202,6 @@ func _test_touch() -> void:
 	var stick := Vector2(100, controls.size.y - 100)
 	await touch(0, stick, true)
 	check(controls._touch == 0, "joystick dipegang jari pertama")
-	await touch(1, plain.get_global_rect().get_center(), true)
-	await touch(1, plain.get_global_rect().get_center(), false)
-	print("Pembanding: tombol bawaan saat joystick ditahan tertekan %d kali, tiruan=%s" % [count.biasa, Input.emulate_mouse_from_touch])
-	var old := KLUi.button("x", func(): count.halaman += 10)
-	old.position = Vector2(500, 200)
-	old.size = Vector2(100, 60)
-	hud.add_child(old)
-	await frames(2)
-	await touch(1, old.get_global_rect().get_center(), true)
-	print("Pembanding: tombol lama ditekan, kamera memegang jari %d, joystick %d" % [controls._look, controls._touch])
-	await touch(1, old.get_global_rect().get_center(), false)
-	print("Pembanding: tombol lama tertekan %d kali" % (count.halaman / 10))
-	count.halaman = 0
-	old.queue_free()
 	await touch(1, action, true)
 	check(controls._look == -1, "menekan tombol tidak memutar kamera")
 	await touch(1, action, false)

@@ -96,9 +96,8 @@ static func button_styles(fill: Color) -> Array:
 	disabled.bg_color = Color("#2a3340")
 	return [["normal", normal], ["hover", hover], ["pressed", pressed], ["disabled", disabled], ["focus", StyleBoxEmpty.new()]]
 
-static func button(text: String, callback: Callable, fill := GOLD, text_color := PAPER, min_size := Vector2(0, 50), b: Button = null) -> Button:
-	if b == null:
-		b = Button.new()
+static func button(text: String, callback: Callable, fill := GOLD, text_color := PAPER, min_size := Vector2(0, 50)) -> Button:
+	var b := Button.new()
 	b.text = text
 	b.custom_minimum_size = min_size
 	b.focus_mode = Control.FOCUS_NONE

@@ -42,6 +42,9 @@ func _ready() -> void:
 	toast_box = VBoxContainer.new()
 	toast_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(toast_box)
+	# Tombol ini tidak berada di daftar yang digeser, jadi sentuhannya jangan diteruskan ke kamera.
+	for b: Button in find_children("*", "Button", true, false):
+		b.mouse_filter = Control.MOUSE_FILTER_STOP
 	resized.connect(func(): layout(_panel_open))
 	layout()
 
@@ -136,19 +139,19 @@ func _build_status() -> void:
 	_right.add_child(gap)
 	_right.add_child(row)
 	for entry in [["🎒", "bag"], ["🗺", "travel"], ["📱", "phone"]]:
-		var b := KLUi.button(entry[0], func(): open_page.emit(entry[1]), KLUi.SHADE, KLUi.INK, Vector2(54, 48), KLTouchButton.new())
+		var b := KLUi.button(entry[0], func(): open_page.emit(entry[1]), KLUi.SHADE, KLUi.INK, Vector2(54, 48))
 		b.add_theme_font_size_override("font_size", 22)
 		b.name = entry[1]
 		row.add_child(b)
 
 func _build_action() -> void:
-	action_button = KLUi.button("", func(): action_pressed.emit(), KLUi.GOLD, KLUi.PAPER, Vector2(150, 60), KLTouchButton.new())
+	action_button = KLUi.button("", func(): action_pressed.emit(), KLUi.GOLD, KLUi.PAPER, Vector2(150, 60))
 	action_button.add_theme_font_override("font", KLUi.title_font())
 	action_button.add_theme_font_size_override("font_size", 19)
 	action_button.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	action_button.visible = false
 	add_child(action_button)
-	run_button = KLUi.button("🏃", func(): pass, KLUi.SHADE, KLUi.INK, Vector2(64, 60), KLTouchButton.new())
+	run_button = KLUi.button("🏃", func(): pass, KLUi.SHADE, KLUi.INK, Vector2(64, 60))
 	run_button.toggle_mode = true
 	run_button.add_theme_font_size_override("font_size", 26)
 	for state in ["pressed", "hover_pressed"]:
